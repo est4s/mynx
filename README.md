@@ -32,6 +32,12 @@ sensors, microphone, speaker and flashlight.
     <td align="center"><img src="docs/images/spectrum.png" width="200" alt="Spectrum"><br>Spectrum</td>
     <td align="center"><img src="docs/images/themes.png" width="200" alt="Themes"><br>Themes</td>
   </tr>
+  <tr>
+    <td align="center"><img src="docs/images/touch-home.png" width="200" alt="Touch view's Home"><br>Touch view</td>
+    <td align="center"><img src="docs/images/touch-chats.png" width="200" alt="Chats with Claude Code"><br>Chats</td>
+    <td align="center"><img src="docs/images/touch-chat.png" width="200" alt="A chat with Claude Code"><br>Chat</td>
+    <td align="center"><img src="docs/images/touch-files.png" width="200" alt="Files"><br>Files</td>
+  </tr>
 </table>
 
 ## What you get
