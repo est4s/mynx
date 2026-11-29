@@ -111,7 +111,8 @@ sent to B, typing with B's own keyboard; desktop mode with B in
   **CI:** pushes build only `main` again.
 - **Release build:** a temporary `assembleRelease` (unsigned) beside
   CI's debug build, taken out again before the merge. It passed,
-  lint-vital included (run 46266405903).
+  lint-vital included (run 46266405903, and again with touch as the
+  default view); then taken out.
 - **Maintainer's decisions (2026-11-29):** touch view is the main
   mode and **the default** (`view = touch`): everyone without `view`
   in settings.conf gets it after updating, no migration (`mynx set
