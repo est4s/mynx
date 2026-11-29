@@ -33,7 +33,7 @@ One desktop across two phones (another phone as a screen, `span`):
 
 <table>
   <tr>
-    <td align="center"><img src="docs/images/desktop.png" width="160" alt="The left half of the desktop, on the first phone"><br>This phone</td>
+    <td align="center"><img src="docs/images/screen-a.png" width="160" alt="The left half of the desktop, on the first phone"><br>This phone</td>
     <td align="center"><img src="docs/images/screen-b.jpg" width="160" alt="The right half of the desktop, on a second phone"><br>The other phone</td>
   </tr>
 </table>
