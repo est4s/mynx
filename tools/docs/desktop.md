@@ -70,6 +70,15 @@ the desktop's `/tmp/.mynx/desktop/session.log`.
   ends it.
 - **The ⋮ menu** (top right, or Ctrl+Shift+M on a hardware
   keyboard), so nothing needs leaving the desktop:
+  - **Other phone** (only while a phone is linked as this one's
+    screen, `/opt/mynx/docs/screen.md`) comes first, and the rows
+    below then go under **This phone**, so Shut down stays last:
+    **Screen sits: Left | Right | Above | Below** (`screen-place`, as
+    `mynx screen place`) and
+    **Desktop there: Own monitor | Half of one** (`screen-desktop`
+    `extend` or `span`, as `mynx set`), both applied at once with the
+    menu kept open; **Align screens…** lines the two pictures up
+    (sending the desktop there first if it isn't).
   - **Touch: Touchpad | Direct** switches `desktop-touch` (below) at
     once and saves it, as `mynx set desktop-touch …` does; the menu
     stays open to show it.
@@ -80,13 +89,6 @@ the desktop's `/tmp/.mynx/desktop/session.log`.
     "Tap again to shut down", for 3 seconds; a second tap stops the
     desktop (as `mynx desktop stop`) and goes back to where you
     opened it from.
-  - **Other phone** (only while a phone is linked as this one's
-    screen, `/opt/mynx/docs/screen.md`): **Screen sits: Left | Right |
-    Above | Below** (`screen-place`, as `mynx screen place`) and
-    **Desktop there: Own monitor | Half of one** (`screen-desktop`
-    `extend` or `span`, as `mynx set`), both applied at once with the
-    menu kept open; **Align screens…** lines the two pictures up
-    (sending the desktop there first if it isn't).
   Restart and Shut down show only while something runs. From the
   keyboard: Up, Down (or Tab, Shift+Tab) choose a row, Left and Right
   a row's choice, Enter (or Space) does it (Shut down: Enter twice),

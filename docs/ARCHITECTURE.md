@@ -684,8 +684,10 @@ See `docs/ROADMAP.md` "How it works". The details:
   rows are built (Touch: Touchpad | Direct; Log or Hide log; Restart
   desktop and Shut down while something runs), in sections: the
   extended screen's **Other phone** (work log entry 232, while a phone
-  is linked as this one's screen, `DesktopMenuState.other`) is one
-  more `DesktopMenuSection` with a heading: Screen sits (`Place`,
+  is linked as this one's screen, `DesktopMenuState.other`) is a
+  `DesktopMenuSection` with a heading, first, and the desktop's rows
+  then go under This phone, so Restart and Shut down stay at the
+  bottom (maintainer, 2026-11-29): Screen sits (`Place`,
   through `ScreenLink.place` as `mynx screen place`), Desktop there
   (`ScreenDesktop`, written as `mynx set` writes it, then
   `screenSettingsChanged()`), both choices that keep the menu open,

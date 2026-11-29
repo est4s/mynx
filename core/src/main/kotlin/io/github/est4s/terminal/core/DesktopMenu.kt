@@ -21,7 +21,7 @@ data class DesktopMenuState(
     /** The X server or the session runs: there's something to restart or shut down. */
     val running: Boolean,
     val logShown: Boolean,
-    /** A phone linked as this one's screen: the menu's Other phone section. */
+    /** A phone linked as this one's screen: the menu's Other phone section, first, then This phone's rows. */
     val other: DesktopMenuOther? = null,
 )
 
@@ -38,7 +38,7 @@ data class DesktopMenuItem(
     val confirming: Boolean = false,
 )
 
-/** A group of rows under [title] (null: the first group, no heading). */
+/** A group of rows under [title] (null: the only group, no heading). */
 data class DesktopMenuSection(val title: String?, val items: List<DesktopMenuItem>)
 
 /** What the view does for a row. */
@@ -152,7 +152,8 @@ class DesktopMenu(private val confirmMs: Long = SHUT_DOWN_CONFIRM_MS) {
                 DesktopMenuItem(DesktopMenuAction.ALIGN, "Align screens…"),
             ))
         }
-        val sections = listOfNotNull(DesktopMenuSection(null, desktop), other)
+        // The other phone's rows go first, so Restart and Shut down stay at the bottom (maintainer, 2026-11-29).
+        val sections = if (other == null) listOf(DesktopMenuSection(null, desktop)) else listOf(other, DesktopMenuSection("This phone", desktop))
         val count = sections.sumOf { it.items.size }
         if (selected >= count) selected = count - 1
         return sections

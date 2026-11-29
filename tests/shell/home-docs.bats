@@ -488,6 +488,10 @@ setup() {
     grep -qF -- "Settings → Desktop and screens → Second screen" "$DOCS/screen.md"
 }
 
+@test "the guide says the desktop menu's Other phone rows come first" {
+    tr '\n' ' ' < "$DOCS/desktop.md" | tr -s ' ' | grep -qF -- "go under **This phone**, so Shut down stays last"
+}
+
 @test "the guide lists touch settings' groups as the app shows them" {
     tr '\n' ' ' < "$CORE" | tr -s ' ' | grep -qF -- "Desktop and screens (the second screen inside), Phone and devices, System (undo,"
 }
