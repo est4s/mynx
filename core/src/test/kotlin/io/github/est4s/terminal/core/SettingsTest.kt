@@ -82,7 +82,7 @@ class SettingsTest {
                 "android-sensors" to "off", "android-camera" to "off", "android-microphone" to "off",
                 "android-bluetooth" to "off",
                 "sound-device" to "off", "share-folder" to "/srv/in", "tab-swipe" to "off",
-                "wakelock" to "on", "update-check" to "off", "serial-preload" to "off", "serial-names" to "off", "view" to "touch",
+                "wakelock" to "on", "update-check" to "off", "serial-preload" to "off", "serial-names" to "off", "view" to "terminal",
                 "desktop" to "none", "desktop-touch" to "direct",
                 "screen-host" to "off", "screen-port" to "8000", "screen-place" to "above",
                 "screen-fps" to "30", "screen-bitrate" to "12", "screen-desktop" to "span",
@@ -94,7 +94,7 @@ class SettingsTest {
             Settings(fontSize = 14, cursorBlink = true, agentNotify = false, agentNotifyAfter = 45, undoKeep = 3,
                 androidClipboard = false, androidShare = false, androidLocation = false, androidSensors = false,
                 androidCamera = false, androidMicrophone = false, androidBluetooth = false, soundDevice = false, shareFolder = "/srv/in", tabSwipe = false,
-                wakelock = Wakelock.ON, updateCheck = false, serialPreload = false, serialNames = false, view = AppView.TOUCH,
+                wakelock = Wakelock.ON, updateCheck = false, serialPreload = false, serialNames = false, view = AppView.TERMINAL,
                 desktop = DesktopSession.NONE, desktopTouch = DesktopTouch.DIRECT,
                 screenHost = ScreenHosting.OFF, screenPort = 8000, screenPlace = ScreenSide.ABOVE,
                 screenFps = 30, screenBitrate = 12, screenDesktop = ScreenDesktopMode.SPAN, chatMode = "plan", chatModel = "opus",
@@ -236,23 +236,23 @@ class SettingsTest {
     }
 
     @Test
-    fun `the view is the terminal by default, or touch`() {
-        assertEquals(AppView.TERMINAL, Settings().view)
-        assertEquals("terminal", SETTINGS.single { it.key == "view" }.default)
+    fun `the view is touch by default, or the terminal`() {
+        assertEquals(AppView.TOUCH, Settings().view)
+        assertEquals("touch", SETTINGS.single { it.key == "view" }.default)
         assertEquals(listOf("terminal", "touch"), SETTINGS.single { it.key == "view" }.choices)
-        assertEquals(AppView.TOUCH, parseSettings("view = touch\n").settings.view)
-        val parsed = parseSettings("view = touch\nview = phone\n")
-        assertEquals(AppView.TOUCH, parsed.settings.view)
+        assertEquals(AppView.TERMINAL, parseSettings("view = terminal\n").settings.view)
+        val parsed = parseSettings("view = terminal\nview = phone\n")
+        assertEquals(AppView.TERMINAL, parsed.settings.view)
         assertEquals(listOf("line 2: view must be one of: terminal, touch"), parsed.problems)
     }
 
     @Test
-    fun `a view of desktop, from before the desktop opened from either view, is the terminal, and says why`() {
+    fun `a view of desktop, from before the desktop opened from either view, is the default, and says why`() {
         val parsed = parseSettings("view = desktop\n")
-        assertEquals(AppView.TERMINAL, parsed.settings.view)
+        assertEquals(AppView.TOUCH, parsed.settings.view)
         assertEquals(
             listOf("line 1: view = desktop is gone: the desktop now opens from either view " +
-                "(Linux desktop in the menu, or mynx desktop open), so the terminal shows; set terminal or touch"),
+                "(Linux desktop in the menu, or mynx desktop open), so touch view shows; set terminal or touch"),
             parsed.problems,
         )
         assertTrue(setSetting(null, "view", "desktop").isFailure)

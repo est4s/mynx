@@ -393,7 +393,7 @@ setup() {
 }
 
 @test "the guide gives desktop mode's settings and their defaults" {
-    grep -qF '`view`: `terminal` (default) or `touch`' "$CORE"
+    grep -qF '`view`: `touch` (default) or `terminal`' "$CORE"
     grep -qF '`desktop`: `xfce` (default) or `none`' "$CORE"
     grep -qF '`desktop-touch`: `touchpad` (default) or `direct`' "$CORE"
 }

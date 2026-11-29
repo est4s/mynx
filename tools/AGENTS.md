@@ -215,10 +215,14 @@ One `key = value` per line; `mynx settings` describes each.
   swipe on the terminal goes to the next tab (swipe left) or the
   one before (swipe right). It stops at the first and last tab;
   scrolling, pinching and selecting text are left alone.
-- `view`: `terminal` (default) or `touch`: what the app shows (the
-  launcher menu's Settings → Touch view switches to it). `touch`
-  opens on Home, the launcher menu's items as lists to tap, from the
-  same `menu.conf` and app folders; programs open in a tab. Its
+- `view`: `touch` (default) or `terminal`: what the app shows (the
+  launcher menu's Settings → Touch view switches back from the
+  terminal; touch Settings → Appearance → View to it). `touch`
+  opens on Home: a box to ask Claude Code ("What do you want to
+  make?"). ☰ opens the drawer: New chat, the chats, and under Linux
+  the launcher menu's items as lists to tap, from the same
+  `menu.conf` and app folders (programs open in a tab), and Terminal.
+  Its
   Settings are lists to tap too: Appearance (the view and the theme,
   for both views), AI agents, Terminal, Phone access, Background, undo,
   System info and Help (Update all, GitHub setup and the key bar and

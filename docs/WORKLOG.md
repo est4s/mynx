@@ -110,7 +110,20 @@ sent to B, typing with B's own keyboard; desktop mode with B in
   `screen-dev` conventions replaced by a note on long-lived branches.
   **CI:** pushes build only `main` again.
 - **Release build:** a temporary `assembleRelease` (unsigned) beside
-  CI's debug build, taken out again before the merge.
+  CI's debug build, taken out again before the merge. It passed,
+  lint-vital included (run 46266405903).
+- **Maintainer's decisions (2026-11-29):** touch view is the main
+  mode and **the default** (`view = touch`): everyone without `view`
+  in settings.conf gets it after updating, no migration (`mynx set
+  view terminal` goes back). The README leads with touch view's
+  pictures (Home and the desktop are the maintainer's screenshots;
+  the drawer, a chat and Files CI's), then fewer terminal view ones,
+  labelled; "What you get" is short now and points to the guide. The
+  CI picture of touch view's lists Home (`home-main`) isn't a screen
+  the app shows first, so it's not used; the guide said `touch`
+  "opens on Home, the launcher menu's items": it opens on the chat
+  Home, the lists are in ☰ (fixed). The extended screen's picture
+  comes later.
 
 ### 2026-11-29 (235): The extended screen into `desktop-dev`
 
