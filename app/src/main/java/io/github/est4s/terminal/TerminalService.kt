@@ -12,6 +12,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Binder
@@ -24,6 +26,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.system.Os
 import android.system.OsConstants
+import com.termux.terminal.MynxTerminals
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalSession
 import io.github.est4s.terminal.core.Mic
@@ -66,6 +69,29 @@ import io.github.est4s.terminal.core.ChatNotice
 import io.github.est4s.terminal.core.ChatNoticeRules
 import io.github.est4s.terminal.core.ChatTab
 import io.github.est4s.terminal.core.Launch
+import io.github.est4s.terminal.core.Desktop
+import io.github.est4s.terminal.core.DesktopStatus
+import io.github.est4s.terminal.core.desktopRequests
+import io.github.est4s.terminal.core.ScreenCasting
+import io.github.est4s.terminal.core.ScreenHome
+import io.github.est4s.terminal.core.ScreenLink
+import io.github.est4s.terminal.core.ScreenMessage
+import io.github.est4s.terminal.core.ScreenPairing
+import io.github.est4s.terminal.core.ScreenPairingShown
+import io.github.est4s.terminal.core.ScreenRef
+import io.github.est4s.terminal.core.ScreenRole
+import io.github.est4s.terminal.core.ScreenSide
+import io.github.est4s.terminal.core.ScreenDesktopMode
+import io.github.est4s.terminal.core.AlignStep
+import io.github.est4s.terminal.core.DesktopAlignKey
+import io.github.est4s.terminal.core.DesktopMenuOther
+import io.github.est4s.terminal.core.ScreenShare
+import io.github.est4s.terminal.core.ScreenShowing
+import io.github.est4s.terminal.core.ScreenTarget
+import io.github.est4s.terminal.core.SentScreen
+import io.github.est4s.terminal.core.SentTerm
+import io.github.est4s.terminal.core.ShownStream
+import io.github.est4s.terminal.core.screenRequests
 import io.github.est4s.terminal.core.agentProotCommand
 import io.github.est4s.terminal.core.claudeAccessCheck
 import io.github.est4s.terminal.core.claudeAuthStatusCommand
@@ -322,7 +348,7 @@ class TerminalService : Service() {
             val settings = currentSettings()
             val hooks = runCatching { File(rootfs, "root/.claude/settings.json").takeIf { it.isFile }?.readText() }.getOrNull()
             return ChatNoticeRules(
-                onScreen = chatPlace == ChatPlace.CHAT && activity?.onScreen == true,
+                onScreen = chatPlace == ChatPlace.CHAT && !desktopOpen && activity?.onScreen == true,
                 agentNotify = settings?.agentNotify ?: true,
                 afterSeconds = settings?.agentNotifyAfter ?: 30,
                 agentOn = claudeNotifyHooks(hooks),
@@ -431,9 +457,409 @@ class TerminalService : Service() {
                 bluetoothRequests(File(rootfs, "root"), bluetooth) +
                 bleRequests(File(rootfs, "root"), ble, bluetooth) +
                 webAppRequests(webApps) +
-                appPermissions.requests(),
+                appPermissions.requests() +
+                desktopRequests(desktop) { activity?.openDesktop() == true } +
+                screenRequests(screenLink, screenShare),
         )
     }
+    // The extended screen's link to another phone (mynx screen); core runs it, the pairs' keys in our own files.
+    private val screenLink: ScreenLink by lazy {
+        ScreenLink(File(filesDir, "screen"), File(rootfs, "root/$CONFIG_DIR/settings.conf"), ::phoneName, ScreenDevice(this) {
+            mainHandler.post {
+                activity?.onScreenLinkChanged()
+                // `mynx screen place`, from either phone, lands here too.
+                screenSettingsChanged()
+            }
+        }).also { link ->
+            link.media = screenShare
+            // Every change of screen-place (here, asked from the screen, or by hand) moves the desktop's part there.
+            link.placeChanged = { mainHandler.post { if (desktopCaster.sent != null) desktopCaster.relayout() } }
+            // mynx screen align (or Align screens' Done): the desktop's picture there follows.
+            link.alignChanged = { a -> mainHandler.post { desktopCaster.alignmentSaved(a) } }
+            // The screen turned (or its size changed): what's sent there follows its new shape, at the latest
+            // size it said by the time this runs (quick turns coalesce: an older one finds nothing to change).
+            link.peerScreenChanged = { said ->
+                mainHandler.post {
+                    val peer = screenLink.peer()
+                    if (peer?.role == ScreenRole.HOST) screenShare.peerScreenChanged(peer.screen ?: said)
+                }
+            }
+        }
+    }
+
+    /** The screens sent over the link (core decides): the host's drawn and encoded by [screenCaster], the screen's shown by the activity. */
+    val screenShare: ScreenShare by lazy {
+        ScreenShare(
+            send = { m -> screenLink.send(m) },
+            peer = { screenLink.peer() },
+            casting = casting,
+            showing = screenShowing,
+            settingsFile = File(rootfs, "root/$CONFIG_DIR/settings.conf"),
+            post = { block -> mainHandler.post(block) },
+        )
+    }
+
+    private val screenCaster: ScreenCaster by lazy {
+        ScreenCaster(
+            this, mainHandler,
+            apps = { webAppFiles },
+            openApp = ::openApp,
+            backHere = { name ->
+                // Android may refuse a start from the background: then it's in Home's apps as before.
+                runCatching { startActivity(WebAppActivity.shortcutIntent(this, name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                activity?.onScreenLinkChanged()
+            },
+            gone = { name ->
+                runCatching { webApps.screenClosed(name) }
+                activity?.onScreenLinkChanged()
+            },
+            encoded = { id, flags, pts, data -> screenShare.encoded(id, flags, pts, data) },
+            typing = ::screenTyping,
+            desktop = desktopCaster,
+        )
+    }
+
+    /** The desktop's part on the other phone (the extended screen): drawn by the X server into its encoder. */
+    private val desktopCaster: DesktopCaster by lazy {
+        DesktopCaster(
+            this, mainHandler, desktopLink,
+            settings = { currentSettings() },
+            encoded = { id, flags, pts, data -> screenShare.encoded(id, flags, pts, data) },
+            pointerTo = { id, x, y, shown -> screenShare.pointer(id, x, y, shown) },
+            typing = ::desktopTyping,
+            shownHere = { desktopOpen && activity?.onScreen == true },
+            changed = {
+                activity?.onScreenLinkChanged()
+                activity?.onDesktopChanged()
+            },
+            peerScreen = { screenLink.peer()?.screen },
+            alignment = { screenLink.alignment() },
+            saveAlignment = { a -> screenLink.align(a) },
+            sendAlign = { m -> screenShare.align(m) },
+            otherName = { screenLink.peer()?.name ?: "the other phone" },
+        )
+    }
+
+    /** The desktop menu's Other phone section: the phone linked as this one's screen, where it sits and how the desktop uses it. */
+    fun desktopOtherPhone(): DesktopMenuOther? {
+        if (screenLink.peer()?.role != ScreenRole.HOST) return null
+        val s = currentSettings() ?: return null
+        return DesktopMenuOther(s.screenPlace, s.screenDesktop)
+    }
+
+    /** The menu's Screen sits: as `mynx screen place` (the setting, the screen told, the desktop's part moved); null, or why not. */
+    fun setScreenPlace(side: ScreenSide): String? =
+        runCatching { screenLink.place(side) }.exceptionOrNull()?.let { "couldn't save screen-place: ${it.message}" }
+
+    /** The menu's Desktop there: as `mynx set screen-desktop`, applied at once; null, or why not. */
+    fun setScreenDesktop(mode: ScreenDesktopMode): String? {
+        val file = File(rootfs, "root/$CONFIG_DIR/settings.conf")
+        return runCatching {
+            file.parentFile!!.mkdirs()
+            file.writeText(setSetting(file.takeIf { it.isFile }?.readText(), "screen-desktop", mode.word).getOrThrow())
+            screenSettingsChanged()
+        }.exceptionOrNull()?.let { "couldn't save screen-desktop: ${it.message}" }
+    }
+
+    /** The menu's Align screens…: the desktop goes to the other phone if it isn't there, then the rulers; null, or why not. */
+    fun desktopAlign(): String? {
+        if (desktopCaster.sent == null) {
+            screenShare.send(ScreenTarget.Desktop).exceptionOrNull()?.let { return it.message }
+        }
+        return desktopCaster.startAlign()
+    }
+
+    /** Aligning, as the desktop's view shows it; null when it isn't. */
+    fun desktopAligning(): DesktopAligning? = desktopCaster.aligning
+
+    fun desktopAlignKey(key: DesktopAlignKey) = desktopCaster.alignKey(key)
+
+    fun desktopAlignStep(step: AlignStep) = desktopCaster.alignStep(step)
+
+    // The desktop on the other phone was clicked, typed to: this phone's keyboard types into X there.
+    private fun desktopTyping(on: Boolean) {
+        if (!on) {
+            if (ScreenKeysActivity.target === desktopKeys) {
+                ScreenKeysActivity.target = null
+                ScreenKeysActivity.close()
+            }
+            return
+        }
+        ScreenKeysActivity.target = desktopKeys
+        if (ScreenKeysActivity.open) return
+        val shown = front()?.activity ?: return
+        runCatching { shown.startActivity(ScreenKeysActivity.intent(shown)) }
+    }
+
+    private val desktopKeys = object : ScreenKeysActivity.Target {
+        override val label: String get() = "Typing on ${screenLink.peer()?.name ?: "the screen"}: $DESKTOP_TITLE"
+        override fun type(text: String) = desktopCaster.type(text)
+        override fun press(code: Int) = desktopCaster.press(code)
+        override fun key(event: android.view.KeyEvent) = desktopCaster.key(event)
+        override fun closedHere() = screenShare.hostTouched()
+    }
+
+    /** The desktop to or from the other phone (the desktop's bar): sent if it isn't, else taken back. Main thread. */
+    fun screenDesktopToggle(): String? {
+        if (desktopCaster.sent != null) {
+            screenShare.take(ScreenTarget.Desktop.name)
+            return null
+        }
+        return screenShare.send(ScreenTarget.Desktop).exceptionOrNull()?.message
+    }
+
+    /** The other phone, when the desktop can go there or is there: its name and whether it's there. */
+    fun screenDesktop(): Pair<String, Boolean>? {
+        val peer = screenLink.peer()?.takeIf { it.role == ScreenRole.HOST } ?: return null
+        val sent = desktopCaster.sent != null
+        if (!sent && !desktopLink.connected) return null
+        return Pair(peer.name, sent)
+    }
+
+    /** `screen-place` or `screen-desktop` may have changed (`mynx set`, `mynx screen place`): the desktop's part moves. */
+    fun screenSettingsChanged() {
+        runCatching { screenLink.settingsChanged() }
+        if (desktopCaster.sent != null) desktopCaster.relayout()
+    }
+
+    // Apps go as video (screenCaster), terminal tabs as text (termCaster).
+    private val casting: ScreenCasting by lazy {
+        object : ScreenCasting by screenCaster {
+            override fun openTerm(id: Int, target: ScreenTarget.Terminal) = termCaster.openTerm(id, target)
+            override fun termScreen(id: Int) = termCaster.termScreen(id)
+            override fun resizeTerm(id: Int, columns: Int, rows: Int, cellWidth: Int, cellHeight: Int) =
+                termCaster.resizeTerm(id, columns, rows, cellWidth, cellHeight)
+            override fun writeTerm(id: Int, data: ByteArray) = termCaster.writeTerm(id, data)
+            override fun closeTerm(id: Int, back: Boolean) {
+                termCaster.closeTerm(id, back)
+                activity?.onScreenLinkChanged()
+            }
+            override fun typingToTerm(term: SentTerm?) = termCaster.typingToTerm(term)
+        }
+    }
+
+    /** On the host: the terminal tabs sent to the other phone. */
+    val termCaster: TermCaster by lazy {
+        TermCaster(object : TermCaster.Host {
+            override val tabs: Tabs<TerminalSession> get() = this@TerminalService.tabs
+            override fun sessionOfShell(id: Int) = this@TerminalService.sessionOfShell(id)
+            override fun newShell(): TerminalSession = startShell()
+            override fun newTab() {
+                newSession()
+            }
+            override fun output(id: Int, data: ByteArray) = screenShare.termOutput(id, data)
+            override fun ended(session: TerminalSession) {
+                stop(session)
+                forgetFiles(session)
+            }
+            override fun typing(session: TerminalSession?, title: String) = termTyping(session, title)
+        })
+    }
+
+    /** On the host: typing on this phone goes to this sent terminal's session (the other phone touched it last), or null. */
+    val screenTypingTerm: TerminalSession? get() = termCaster.typedTo
+
+    // The terminal view types into a sent terminal while it's on screen; else a typing bar does, as for apps.
+    private fun termTyping(session: TerminalSession?, title: String) {
+        val shown = activity
+        if (session == null || shown?.terminalOnScreen == true) {
+            if (ScreenKeysActivity.target is TermKeysTarget) {
+                ScreenKeysActivity.target = null
+                ScreenKeysActivity.close()
+            }
+            shown?.onScreenTyping(session?.let { "${screenLink.peer()?.name ?: "the screen"}: $title" })
+            return
+        }
+        val keys = TermKeys(takeCtrl = { false }, takeAlt = { false })
+        ScreenKeysActivity.target = TermKeysTarget("Typing on ${screenLink.peer()?.name ?: "the screen"}: $title", session, keys) {
+            screenShare.hostTouched()
+        }
+        if (ScreenKeysActivity.open) return
+        val front = front()?.activity ?: return
+        runCatching { front.startActivity(ScreenKeysActivity.intent(front)) }
+    }
+
+    // The typing bar's text, for a sent terminal.
+    private class TermKeysTarget(
+        override val label: String,
+        private val session: TerminalSession,
+        private val keys: TermKeys,
+        private val closed: () -> Unit,
+    ) : ScreenKeysActivity.Target {
+        override fun type(text: String) {
+            text.codePoints().forEach { keys.codePoint(session, if (it == '\n'.code) '\r'.code else it, ctrl = false, alt = false) }
+        }
+        override fun press(code: Int) {
+            keys.code(session, code, ctrl = false, alt = false, shift = false)
+        }
+        override fun key(event: android.view.KeyEvent) {
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) keys.key(session, event.keyCode, event)
+        }
+        override fun closedHere() = closed()
+    }
+
+    /** The linked screen's name while this phone is its host (it can send there), else null. */
+    val screenPeerName: String? get() = screenLink.peer()?.takeIf { it.role == ScreenRole.HOST }?.name
+
+    /** Sends [session]'s tab to the linked screen; why not, or null. */
+    fun sendTabToScreen(session: TerminalSession): String? {
+        val index = tabs.tabs.indexOfFirst { it.session === session }
+        if (index < 0) return "that tab is gone"
+        return screenShare.sendTerm(ScreenTarget.Terminal("${index + 1}")).exceptionOrNull()?.message
+    }
+
+    /** On the screen: selects the tab of terminal [id] from the host; false if there's none. */
+    fun showRemoteTerm(id: Int): Boolean {
+        val index = tabs.tabs.indexOfFirst { remoteTerms.idOf(it.session) == id }
+        if (index < 0) return false
+        tabs.select(index)
+        return true
+    }
+
+    /** On the screen: the terminals the host sent, as tabs here. */
+    val remoteTerms: RemoteTerms by lazy {
+        RemoteTerms(
+            tabs = { tabs },
+            client = client,
+            share = { screenShare },
+            peerName = { screenLink.peer()?.name ?: "host" },
+            newTab = { newSession() },
+        )
+    }
+
+    // A sent screen's field has the focus and the other phone was touched last: this phone's keyboard types into it.
+    private fun screenTyping(screen: SentScreen?, editing: Boolean) {
+        if (screen == null || !editing) {
+            ScreenKeysActivity.target = null
+            ScreenKeysActivity.close()
+            return
+        }
+        val peer = screenLink.peer()?.name ?: "the screen"
+        ScreenKeysActivity.target = object : ScreenKeysActivity.Target {
+            override val label = "Typing on $peer: ${screen.title}"
+            override fun type(text: String) = screenCaster.type(text)
+            override fun press(code: Int) = screenCaster.press(code)
+            override fun key(event: android.view.KeyEvent) = screenCaster.key(event)
+            override fun closedHere() = screenShare.hostTouched()
+        }
+        if (ScreenKeysActivity.open) return
+        // Only over one of our screens: Android won't start it from the background anyway.
+        val shown = front()?.activity ?: return
+        runCatching { shown.startActivity(ScreenKeysActivity.intent(shown)) }
+    }
+
+    private val screenShowing = object : ScreenShowing {
+        override fun started(stream: ShownStream) {
+            activity?.onScreenStream(stream, started = true)
+        }
+
+        override fun ended(stream: Int) {
+            activity?.onScreenStreamEnded(stream)
+        }
+
+        override fun resized(stream: ShownStream) {
+            activity?.onScreenStreamResized(stream)
+        }
+
+        override fun video(message: ScreenMessage.Video) {
+            activity?.screenVideo(message)
+        }
+
+        override fun focus(typing: Boolean) {
+            activity?.onScreenFocus(typing)
+        }
+
+        override fun pointer(stream: Int, x: Float, y: Float, shown: Boolean) {
+            activity?.onScreenPointer(stream, x, y, shown)
+        }
+
+        override fun align(message: ScreenMessage.Align) {
+            activity?.onScreenAlign(message)
+        }
+
+        override fun termStarted(id: Int, title: String, columns: Int, rows: Int) {
+            remoteTerms.started(id, title, columns, rows)
+            activity?.onRemoteTermStarted()
+        }
+
+        override fun termState(id: Int, columns: Int, rows: Int, data: ByteArray) = remoteTerms.state(id, columns, rows, data)
+
+        override fun termOutput(id: Int, data: ByteArray) = remoteTerms.output(id, data)
+
+        override fun termTitle(id: Int, title: String) = remoteTerms.title(id, title)
+
+        override fun termEnded(id: Int) {
+            remoteTerms.ended(id)
+            activity?.onScreenLinkChanged()
+        }
+    }
+
+    /** This phone was touched: typing is its own again (the extended screen). Main thread. */
+    fun screenHostTouched() {
+        if (screenShare.typingTo != null || screenShare.typingToTerm != null) screenShare.hostTouched()
+    }
+
+    // Touch settings' pairing (Second screen): the same screen-* requests mynx screen sends, run in the app.
+    private val screenPairing: ScreenPairing by lazy {
+        ScreenPairing(screenLink, { name, args, sink -> requests.call(name, args, sink) }, {
+            mainHandler.post { activity?.onScreenLinkChanged() }
+        })
+    }
+
+    /** Settings' pairing pages as they are now (Home's lists). */
+    fun screenPairingShown(): ScreenPairingShown = screenPairing.shown()
+
+    /** The link, for Home: the other phone, and what's sent or shown; null while unlinked. */
+    fun screenHome(): ScreenHome? {
+        val peer = screenLink.peer() ?: return null
+        val host = peer.role == ScreenRole.HOST
+        return ScreenHome(
+            peer.name,
+            peer.role,
+            screenShare.sent.map { ScreenRef(it.id, it.title) } + screenShare.terms.map { ScreenRef(it.id, it.title) },
+            if (host) emptyList() else {
+                screenShare.shown.map { ScreenRef(it.id, it.title) } + screenShare.shownTerms.map { ScreenRef(it.id, it.title) }
+            },
+            // This phone's own tabs, in strip order (Home's numbers are the strip's).
+            tabs = if (host) tabs.tabs.map { it.title } else emptyList(),
+            desktop = host && desktopLink.connected && desktopCaster.sent == null,
+        )
+    }
+
+    // The name people gave the phone (Settings, About phone), else its model.
+    private fun phoneName(): String =
+        runCatching { android.provider.Settings.Global.getString(contentResolver, android.provider.Settings.Global.DEVICE_NAME) }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: Build.MODEL
+    // Desktop mode's X server and session (mynx desktop); core decides what runs.
+    private val desktop: Desktop by lazy {
+        Desktop(
+            File(rootfs),
+            DesktopProcesses(this, mainHandler) { command -> debianLaunch(workDir = "/root", command = command) },
+            signal = Os::kill,
+            later = { ms, action -> mainHandler.postDelayed(action, ms) },
+        )
+    }
+    /** The X server's binder and event socket, for the desktop's view; connected whenever a server of ours runs. */
+    val desktopLink: DesktopLink by lazy { DesktopLink(this, mainHandler) }
+
+    fun desktopStatus(): DesktopStatus = desktop.status()
+
+    /** The desktop is open over the activity's screens, for a recreated activity (a theme's colours) to show again. */
+    var desktopOpen = false
+
+    /** Stops the desktop and the X server, as `mynx desktop stop`. Main thread. */
+    fun stopDesktop() {
+        desktop.stop()
+    }
+
+    /** Starts the desktop, as `mynx desktop start`; [done] gets null, or why it didn't start. Main thread. */
+    fun startDesktop(done: (String?) -> Unit) {
+        desktop.start { result -> done(result.exceptionOrNull()?.let { it.message ?: "the desktop didn't start" }) }
+    }
+
+    /** What the desktop's view shows as its log: the link's, then the ends of the server's and the session's. */
+    fun desktopLogs(): String = io.github.est4s.terminal.core.desktopLogs(File(rootfs), desktopLink.log())
+
     // Apps (mynx app): each opens in a WebAppActivity of its own; core decides the rest.
     private val webAppFiles by lazy { WebApps(File(rootfs, "root"), rootfs, tools.tools) }
     private val webApps by lazy { WebAppLauncher(webAppFiles, webAppHost, serviceManager.forWebApps()) }
@@ -516,7 +942,7 @@ class TerminalService : Service() {
             }
         }
 
-        override fun isOpen(name: String): Boolean = WebAppActivity.isOpen(name)
+        override fun isOpen(name: String): Boolean = WebAppActivity.isOpen(name) || screenCaster.isSent(name)
 
         override fun reload(name: String): Boolean = WebAppActivity.reload(name)
 
@@ -733,6 +1159,33 @@ class TerminalService : Service() {
         // After cwdDir is cleared: the menu's update notice lives there too.
         runCatching { updater.start() }
         mainHandler.post(updateTick)
+        // A server left running when the app went is found again by its broadcast.
+        runCatching { desktopLink.start() }
+        // The desktop stopping takes its part on the other phone back; a server that comes back
+        // at once (restarted) gets the part again as it connects.
+        desktopLink.onGone = {
+            mainHandler.postDelayed({
+                if (!desktopLink.connected) desktopCaster.sent?.let { screenShare.closedHere(it.id) }
+            }, 5000L)
+        }
+        // A paired screen can come back: listen while one is (screen-host).
+        runCatching { screenLink.refresh() }
+        // This phone turning (or its screen changing) reaches a linked host, which lays out what it sends here anew.
+        runCatching { getSystemService(DisplayManager::class.java)?.registerDisplayListener(displayWatcher, mainHandler) }
+    }
+
+    // The default display changing (a turn, upside down too, a new size or density): the link says it once settled.
+    private val displayWatcher = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == android.view.Display.DEFAULT_DISPLAY) screenLink.screenChanged()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        screenLink.screenChanged()
     }
 
     // Rewrites the stand-in on every change, and often enough for the current; until onDestroy.
@@ -878,8 +1331,11 @@ class TerminalService : Service() {
         runCatching { serviceManager.reload() }
         applySoundSetting()
         applyWakelockSetting()
+        // screen-place or screen-desktop: the desktop's part on the other phone moves.
+        screenSettingsChanged()
         // android-bluetooth, or bluetooth.conf by hand (mynx check).
         runCatching { bluetooth.refresh() }
+        runCatching { screenLink.refresh() }
     }
 
     /**
@@ -888,6 +1344,7 @@ class TerminalService : Service() {
      * refusal's text, or null. Main thread.
      */
     fun configRequest(name: String, args: List<String>): String? {
+        if (screenPairing.handles(name)) return screenPairing.act(name, args)
         var answered: String? = null
         requests.call(name, args, object : ReplySink {
             override fun waiting(seconds: Int?) {}
@@ -966,6 +1423,11 @@ class TerminalService : Service() {
         recorder.stopAll()
         mic.stop()
         sound.stop()
+        runCatching { desktopLink.stop() }
+        runCatching { getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayWatcher) }
+        runCatching { screenLink.stop() }
+        runCatching { screenCaster.closeAll() }
+        runCatching { desktop.stop() }
         runCatching { usb.stop() }
         runCatching { usbFds.stop() }
         runCatching { bluetooth.stop() }
@@ -1045,6 +1507,8 @@ class TerminalService : Service() {
 
     /** Closes a tab, ending its shell; a service's tab is only hidden, the service runs on. */
     fun closeTab(session: TerminalSession) {
+        // A tab from the other phone runs there: closing it here gives it back.
+        if (remoteTerms.giveBack(session)) return
         val service = tabs.find(session)?.service
         tabs.close(session)
         if (service == null) {
@@ -1072,6 +1536,11 @@ class TerminalService : Service() {
     }
 
     fun onSessionFinished(session: TerminalSession) {
+        // A tab on the other phone: it closes there, or comes back here to show why it ended.
+        termCaster.idOf(session)?.let {
+            screenShare.closedHere(it, back = !closesOnExit(session.exitStatus))
+            return
+        }
         chats.tabChanged()
         // A service's end is the services' business; it never closes a tab.
         // An open tab still shows it (and its bar) until the service starts again.
@@ -1226,7 +1695,9 @@ class TerminalService : Service() {
     // Swaps in an empty model first, so the killed sessions' late exit
     // events find no tab and are ignored. Services' tabs are the services' to stop.
     private fun killAll() {
-        val sessions = tabs.tabs.filter { it.service == null }.map { it.session }
+        // Tabs from another phone have no process here; tabs sent there do.
+        val sessions = tabs.tabs.filter { it.service == null && it.from == null }.map { it.session } + termCaster.sessions
+        termCaster.forgetAll()
         tabs = newTabs()
         sessions.forEach(::stop)
     }
@@ -1295,6 +1766,8 @@ class TerminalService : Service() {
             2000,
             client,
         ).also {
+            // Before it starts: so the tab can be sent to another phone (the extended screen) later.
+            MynxTerminals.tee(it)
             knownCwd[it] = workDir
             shellIds[it] = shellId
             cwdFiles[it] = File(cwdDir, cwdName)
@@ -1311,7 +1784,7 @@ class TerminalService : Service() {
         openMenu: Boolean = false,
         keyBarFile: String? = null,
         service: String? = null,
-    ): Launch = prootLaunch(prootPaths(), soundSocket = SOUND_SOCKET, timeZone = phoneTimeZone(), shellId = shellId, workDir = workDir, cwdFile = cwdFile, openMenu = openMenu, keyBarFile = keyBarFile, toolsDir = tools.tools.absolutePath, requestDir = REQUEST_DIR, powerSupply = powerSupply.absolutePath, serialDir = serialDir.takeIf { it.isDirectory }?.absolutePath, ownDev = ownDev(), preload = serialPreload(tools.tools, currentSettings()?.serialPreload ?: true), service = service, command = command, fakeProc = writeFakeProc(File(filesDir, "fake-proc"), Runtime.getRuntime().availableProcessors()) { path ->
+    ): Launch = prootLaunch(prootPaths(), soundSocket = SOUND_SOCKET, timeZone = phoneTimeZone(), shellId = shellId, workDir = workDir, cwdFile = cwdFile, openMenu = openMenu, keyBarFile = keyBarFile, toolsDir = tools.tools.absolutePath, requestDir = REQUEST_DIR, powerSupply = powerSupply.absolutePath, serialDir = serialDir.takeIf { it.isDirectory }?.absolutePath, ownDev = ownDev(), preload = serialPreload(tools.tools, currentSettings()?.serialPreload ?: true), service = service, display = desktop.display, command = command, fakeProc = writeFakeProc(File(filesDir, "fake-proc"), Runtime.getRuntime().availableProcessors()) { path ->
         runCatching { File(path).inputStream().use { it.read() } }.isSuccess
     })
 
@@ -1771,7 +2244,7 @@ class TerminalService : Service() {
 
     private fun buildNotification(): Notification {
         notifiedCount = tabs.tabs.size
-        val running = runningTerminalsText(tabs.tabs.count { it.service == null }, wakeLock != null, serviceManager.active)
+        val running = runningTerminalsText(tabs.tabs.count { it.service == null && it.from == null } + termCaster.sessions.size, wakeLock != null, serviceManager.active)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Running terminals", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0,

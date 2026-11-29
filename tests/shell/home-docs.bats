@@ -391,3 +391,98 @@ setup() {
     grep -q "mynx storage allow" "$CORE"
     grep -q "Allow access to manage all files" "$DOCS/phone.md"
 }
+
+@test "the guide gives desktop mode's settings and their defaults" {
+    grep -qF '`view`: `touch` (default) or `terminal`' "$CORE"
+    grep -qF '`desktop`: `xfce` (default) or `none`' "$CORE"
+    grep -qF '`desktop-touch`: `touchpad` (default) or `direct`' "$CORE"
+}
+
+@test "the guide explains desktop mode: the commands, DISPLAY, the logs, installing XFCE" {
+    for text in "mynx desktop start" "mynx desktop stop" "DISPLAY=:0" "export DISPLAY=:0" \
+        "/tmp/.X11-unix/X0" "/tmp/.mynx/desktop/x11.log" "/tmp/.mynx/desktop/session.log" \
+        "mynx desktop install" "xkb-data" "Xvfb :0"; do
+        grep -qF -- "$text" "$DOCS/desktop.md" || { echo "not in desktop.md: $text"; false; }
+    done
+}
+
+@test "the guide explains the desktop's Debian side: fonts, sound, Firefox" {
+    grep -qF 'mynx desktop` | desktop mode: `open`, `start`, `stop`, `status`, `install`' "$CORE"
+    for text in "--no-install-recommends" "xfonts-base" "xset fp rehash" "PULSE_SERVER" \
+        "firefox-esr" "MOZ_FAKE_NO_SANDBOX=1" "/dev/shm"; do
+        grep -qF -- "$text" "$DOCS/desktop.md" || { echo "not in desktop.md: $text"; false; }
+    done
+}
+
+@test "the guide explains the desktop: opening it from either view and going back" {
+    grep -qF 'Linux desktop opens from either view' "$CORE"
+    grep -qF '| `desktop` | the Linux desktop (`mynx desktop open`) |' "$CORE"
+    for text in "Linux desktop in the launcher menu" "touch view's ☰" "mynx desktop open" \
+        "Linux desktop = desktop" "← Terminal" "← Touch view" "as you left it" "Shut down"; do
+        grep -qF -- "$text" "$DOCS/desktop.md" || { echo "not in desktop.md: $text"; false; }
+    done
+}
+
+@test "the guide explains the desktop's ⋮ menu and its shortcut" {
+    grep -qF 'switch it on the desktop with ⋮' "$CORE"
+    for text in "The ⋮ menu" "Ctrl+Shift+M" "Touch: Touchpad | Direct" "Restart desktop" \
+        "Tap again to shut down" "Hide log" "Esc or Back closes the menu"; do
+        grep -qF -- "$text" "$DOCS/desktop.md" || { echo "not in desktop.md: $text"; false; }
+    done
+}
+
+@test "the guide explains the desktop starting again by itself, on both phones" {
+    for text in "If it stops by itself" "restarting" "gaveUp" "4 times in a row"; do
+        grep -qF -- "$text" "$DOCS/desktop.md" || { echo "not in desktop.md: $text"; false; }
+    done
+    grep -qF "A restart of the" "$DOCS/screen.md" || { echo "screen.md doesn't say a restart keeps the screen's part"; false; }
+}
+
+@test "the guide explains the desktop on another phone: sending it, its monitor or the second half" {
+    for text in "mynx screen send desktop" "mynx-b" "screen-desktop" "span" "Take back" "opens the bar"; do
+        grep -qF -- "$text" "$DOCS/screen.md" || { echo "not in screen.md: $text"; false; }
+    done
+    for text in "mynx screen send desktop" "screen-desktop" "**Take back**"; do
+        grep -qF -- "$text" "$DOCS/desktop.md" || { echo "not in desktop.md: $text"; false; }
+    done
+}
+
+@test "the guide explains the desktop across two phones: its sizes, the menu's Other phone, aligning" {
+    for text in "mynx screen align" "the same size on both" "black bands" "**Align screens…**" "**Other phone**" \
+        "**Done** keeps it" "offset" "scale"; do
+        grep -qF -- "$text" "$DOCS/screen.md" || { echo "not in screen.md: $text"; false; }
+    done
+    for text in "**Other phone**" "**Screen sits: Left | Right |" "**Desktop there: Own monitor | Half of one**" "**Align screens…**"; do
+        grep -qF -- "$text" "$DOCS/desktop.md" || { echo "not in desktop.md: $text"; false; }
+    done
+}
+
+@test "the guide explains the desktop view: switching, touch, keys and its bar" {
+    grep -qF 'Ctrl+Shift+D' "$CORE"
+    for text in "Ctrl+Shift+D" "two-finger tap is a right click" "long press is a right click" \
+        "The clipboard** is shared, text only" "Up to 64 KB" "fonts-noto-cjk" \
+        "setxkbmap" "mynx keybar edit desktop" "Super+Up" "Log" "**Copy** copies"; do
+        grep -qF -- "$text" "$DOCS/desktop.md" || { echo "not in desktop.md: $text"; false; }
+    done
+}
+
+@test "the guide explains terminal tabs sent to another phone: sending, typing, taking back" {
+    grep -qF -- '`mynx screen send tab [N\|new]`' "$DOCS/screen.md"
+    grep -qF -- "## Sending a terminal tab" "$DOCS/screen.md"
+    grep -qF -- "**New terminal**" "$DOCS/screen.md"
+    grep -qF -- "touch the tab on the screen and the host's typing goes" "$DOCS/screen.md"
+    grep -qF -- "**Give back**" "$DOCS/screen.md"
+}
+
+@test "the guide explains turning either phone while screens are sent" {
+    grep -qF -- "**Turning the screen**" "$DOCS/screen.md"
+    grep -qF -- "**Turning either phone** lays the desktop out again" "$DOCS/screen.md"
+    grep -qF -- "Turning either phone lays both parts out again." "$DOCS/desktop.md"
+}
+
+@test "the guide explains pairing another phone from touch settings, on both phones" {
+    grep -qF -- "**Pairing from settings**" "$DOCS/screen.md"
+    grep -qF -- "**Pair this phone as the host**" "$DOCS/screen.md"
+    grep -qF -- "**Pair with a host**" "$DOCS/screen.md"
+    grep -qF -- "**Unpair** (asked" "$DOCS/screen.md"
+}

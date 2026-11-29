@@ -13,89 +13,71 @@ sensors, microphone, speaker and flashlight.
   read and copy, and every setting is a text file. Change anything, or
   ask an agent to.
 - **Debian Linux built in.** No root, no Termux, no setup scripts:
-  install it, open it, and you're at a Debian shell.
+  install it, open it, and ask for what you want. A Debian shell and
+  a Linux desktop are a tap away.
 
-> **Status:** in development, not released yet.
+> **Status:** early and changing fast; releases are on
+> [GitHub](../../releases).
 
 <table>
   <tr>
-    <td align="center"><img src="docs/images/menu.png" width="200" alt="Menu"><br>Menu</td>
-    <td align="center"><img src="docs/images/agent.png" width="200" alt="AI agent"><br>AI agent</td>
-    <td align="center"><img src="docs/images/compass.png" width="200" alt="Compass"><br>Compass</td>
-    <td align="center"><img src="docs/images/drive.png" width="200" alt="Drive"><br>Drive</td>
+    <td align="center"><img src="docs/images/touch-home.png" width="160" alt="Home"><br>Home</td>
+    <td align="center"><img src="docs/images/touch-drawer.png" width="160" alt="The drawer: chats, apps, games, settings"><br>Drawer</td>
+    <td align="center"><img src="docs/images/touch-chat.png" width="160" alt="A chat with Claude Code"><br>Chat</td>
+    <td align="center"><img src="docs/images/touch-files.png" width="160" alt="Files"><br>Files</td>
+    <td align="center"><img src="docs/images/desktop.png" width="160" alt="The Linux desktop, XFCE"><br>Linux desktop</td>
   </tr>
+</table>
+
+One desktop across two phones, a window spanning both (another
+phone as a screen, `span`):
+
+<table>
   <tr>
-    <td align="center"><img src="docs/images/tuner.png" width="200" alt="Tuner"><br>Tuner</td>
-    <td align="center"><img src="docs/images/torch.png" width="200" alt="Torch"><br>Torch</td>
-    <td align="center"><img src="docs/images/spectrum.png" width="200" alt="Spectrum"><br>Spectrum</td>
-    <td align="center"><img src="docs/images/themes.png" width="200" alt="Themes"><br>Themes</td>
+    <td align="center"><img src="docs/images/screen-a.png" width="160" alt="The left half of the desktop, a CAD program's window on it, on the first phone"><br>This phone</td>
+    <td align="center"><img src="docs/images/screen-b.jpg" width="160" alt="The same window's right half, on a second phone"><br>The other phone</td>
+  </tr>
+</table>
+
+In the terminal view, for the keyboard:
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/menu.png" width="160" alt="The launcher menu"><br>Menu</td>
+    <td align="center"><img src="docs/images/agent.png" width="160" alt="An AI agent in a terminal tab"><br>AI agent</td>
+    <td align="center"><img src="docs/images/compass.png" width="160" alt="The compass terminal app"><br>Compass</td>
+    <td align="center"><img src="docs/images/tuner.png" width="160" alt="The tuner terminal app"><br>Tuner</td>
   </tr>
 </table>
 
 ## What you get
 
-- **Apps in HTML and JavaScript:** a folder in `~/apps` with an
-  `index.html` opens on a screen of its own, with no build and no
-  install, and reloads by itself when its files change. It sees only
-  its own folder. An app can also be served by a background service
-  on `127.0.0.1`, started when the app opens. Pages reach the phone
-  through `mynx.js`: location, sensors, camera, microphone, vibration,
-  Bluetooth LE and serial ports, each private one asked once per app.
-  Apps can go full screen and get their own home screen shortcut. Try
-  the `sketch` and `gadgets` examples, or ask an agent to make one.
-- **Example terminal apps to start from:** a compass, a spirit level, a
-  flashlight, a sound spectrum, a sound meter, a guitar tuner and a
-  metronome, each a short Python program that uses the phone. Run
-  them, read them, or copy one into `~/terminal-apps` and make it your
-  own: it shows up in the menu under Apps → Terminal apps, and can
-  have its own key bar.
-- **Built for AI agents:** one-tap install of Claude Code, Codex or
-  Gemini CLI (official installers, your own account), a guide in
-  `~/AGENTS.md` so they can change your setup for you, and a phone
-  notification when they finish or need you.
-- **The phone from the shell:** notifications, clipboard, share,
-  camera and flashlight, location, sensors, battery, vibration
-  (effects and patterns), and sound, so Linux programs play through
-  the speaker and record from the microphone.
-- **Development boards:** plug an Arduino, an ESP32 or a USB-serial
-  adapter into a USB-C OTG cable and it becomes a serial port in
-  Debian (`/dev/ttyUSB0`, `rfc2217://localhost:2217`), so `esptool`,
-  `avrdude`, `arduino-cli`, PlatformIO, `mpremote` and `picocom` find
-  it, flash it, reset it into its bootloader and talk to it. A serial
-  monitor (`mynx usb monitor`) comes with its own key bar. CH340,
-  CP210x, FTDI, PL2303 and native USB (CDC ACM). Tools that drive a
-  device themselves over USB work too: `picotool` flashes a Raspberry
-  Pi Pico, and `lsusb`, pyusb and other libusb tools find and open
-  devices. `mynx uf2 flash` puts a UF2 file on a board's bootloader
-  drive, which Android won't mount. Bluetooth serial (SPP): a paired
-  ESP32 or HC-05 becomes a port too (`mynx bt bind`, `/dev/rfcomm0`).
-  Bluetooth LE: `mynx ble` scans, reads, writes and subscribes to
-  a device's characteristics, and a Nordic UART or HM-10 device
-  becomes a serial port too (`mynx ble bind`, `/dev/serial/nus0`).
-- **Debian 13 (arm64).** `apt install` whatever you need; your files
-  and packages survive app updates. The phone's storage is at
-  `/storage/emulated/0`, all of it once you allow it (`mynx storage
-  allow`).
-- **Tabs** that keep running in the background and come back when you
-  reopen the app. Swipe sideways to switch.
-- **Background services** for servers and daemons (a web server,
-  `sshd`, a bot), since there's no systemd: each runs in a hidden
-  terminal, restarts when it fails, can start with the app, and opens
-  as a tab when you want to see it. Define them in
-  `~/.config/mynx/services.conf` or with `mynx service add`.
-- **A key bar** above the phone's keyboard (Esc, Tab, Ctrl, arrows, …)
-  that changes with what's running: the file manager, games, AI agents
-  and your own programs can each have their own. A bar can make the
-  volume keys send keys too.
-- **Viewers for your files:** text and source code (highlighted, with
-  an editor), Markdown, PDF, HTML pages, audio and video open in
-  mynx's own viewers,
-  from the terminal (`mynx open FILE`) or a file manager; audio keeps
-  playing in the background. Or pick another app per kind.
-- **A ready setup:** a launcher menu, a file manager
-  ([nnn](https://github.com/jarun/nnn)), ten themes, a Nerd Font, the
-  starship prompt and a few terminal games. Every setting is a text
-  file in `~/.config/mynx/`, with an editor for each and undo.
+- **Touch view** (the default): ask Claude Code for what you want,
+  follow its work in a chat (Allow/Deny, cards for what it makes),
+  and tap through your files, apps and settings.
+- **Terminal view**, keyboard first: tabs, a launcher menu, key bars,
+  themes and a file manager (nnn). Switch views in Settings.
+- **AI agents:** Claude Code, Codex or Gemini CLI, installed with
+  one tap, signed in with your own account, and told by a guide that
+  ships with the app how to change your setup and use the phone.
+- **Apps you make:** web apps in HTML and JavaScript that reach the
+  phone through `mynx.js`, terminal apps in Python, even Android
+  APKs, built right on the phone.
+- **The phone from Debian:** camera, flashlight, location, sensors,
+  microphone and speaker, notifications, clipboard and sharing.
+- **A Linux desktop:** XFCE and Debian's graphical programs, Firefox
+  too, on an X server built into the app.
+- **Another phone as a screen:** send it an app, a terminal tab or
+  half of the desktop over Wi-Fi.
+- **Development boards:** Arduino, ESP32, Pico and more over USB or
+  Bluetooth, as serial ports that esptool, PlatformIO and
+  arduino-cli find.
+- **Debian 13 (arm64)** with `apt`, background services, and viewers
+  for text, code, Markdown, PDF, audio and video. Your files and
+  packages survive app updates.
+
+`/opt/mynx/AGENTS.md` and `/opt/mynx/docs/` (in the app, and in
+[`tools/`](tools/AGENTS.md) here) explain all of it in detail.
 
 ## Install
 
@@ -105,7 +87,7 @@ Needs an **arm64** phone with **Android 8** or newer.
 2. Open it. The first time, Android asks you to allow installing apps
    from your browser or Files app.
 3. Open mynx. The first launch unpacks Debian, which takes a minute or
-   two; after that it opens straight into the menu.
+   two; after that it opens straight on Home.
 
 mynx checks for a new version once a day and tells you; `mynx update`
 installs it, keeping Debian and your files. Afterwards it shows what's
@@ -113,24 +95,30 @@ new; `mynx notes` has the notes of every release.
 
 ## Getting started
 
-- The **menu** opens first: apps, games, AI agents, settings. `menu`
-  brings it back from the shell.
-- **AI agents** in the menu installs and starts Claude Code, Codex or
-  Gemini CLI; sign in with your own account. How well each works
-  here:
-  - **Claude Code:** works, tested.
-  - **Codex:** works, tested, with its sandbox turned off. Its sandbox
-    can't run under proot, so mynx asks to turn it off when it
-    installs Codex.
-  - **Gemini CLI:** not tested yet.
-- `apt update`, then `apt install` any Debian package.
-- `mynx edit` (the menu's Settings → App settings) changes the theme, font and key
-  bars; `mynx help` lists everything the `mynx` command does.
+- mynx opens on **Home**: type what you want to make. The first time,
+  it offers to install Claude Code; sign in with your own account.
+- **☰** has your chats, apps, games, services and settings;
+  **Terminal** at its bottom opens a shell. Prefer the keyboard?
+  Settings → Appearance → View → Terminal, or `mynx set view
+  terminal`.
+- **Linux desktop** (☰, under Linux) offers to install XFCE the first
+  time, then opens it. Back returns to where you were; it keeps
+  running until you shut it down.
+- **Other agents:** Codex works, with its sandbox turned off (it
+  can't run under proot, so mynx asks when it installs Codex); Gemini
+  CLI isn't tested yet. They run in a terminal tab.
+- `apt update`, then `apt install` any Debian package; `mynx help`
+  lists everything the `mynx` command does.
 
 ## Good to know
 
 - Debian runs through `proot`, not a virtual machine: no `systemd`,
   Docker or kernel modules, and heavy builds are slower than on a PC.
+- Android 12 and later kill big builds (a parallel compile):
+  `/opt/mynx/AGENTS.md` ("How it runs") says how to turn that limit
+  off.
+- Another phone as a screen needs both phones on the same Wi-Fi (or
+  one's hotspot), and mynx on both.
 - Long jobs in a tab can pause while the screen is off. Background
   services keep the CPU awake by themselves (`wakelock = auto`, the
   default); `mynx set wakelock on` does it whenever the app runs, at
@@ -138,13 +126,12 @@ new; `mynx notes` has the notes of every release.
 
 ## Help and bug reports
 
-`mynx report "what went wrong"` (or the menu's Settings → Help → Report a
-bug)
+`mynx report "what went wrong"` (or Settings → Help → Report a bug)
 shows a report with your phone's details, and sends it as a GitHub
 issue only once you agree. You can also open an
 [issue](../../issues) yourself.
 
-`mynx github` (the main menu's "Set up GitHub" until it's done, then
+`mynx github` ("Set up GitHub" in the menu until it's done, then
 Settings → System → GitHub setup) installs `git` and `gh`, signs
 you in to GitHub in the browser and sets git's name and email; then
 bug reports go straight to GitHub.

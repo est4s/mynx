@@ -21,6 +21,8 @@ comes up:
 | `/opt/mynx/docs/apps.md` | apps in HTML and JavaScript, the phone from JavaScript (`mynx.js`), building an Android app (APK) |
 | `/opt/mynx/docs/services.md` | background services: servers and daemons kept running by the app |
 | `/opt/mynx/docs/usb.md` | USB serial devices (Arduino, ESP32, adapters, board tools' recipes), raw USB devices (libusb, picotool, UF2, JTAG) |
+| `/opt/mynx/docs/desktop.md` | desktop mode: the X server, XFCE, `DISPLAY` |
+| `/opt/mynx/docs/screen.md` | another phone as a screen of this one: pairing, the link, sending apps, terminal tabs and the desktop to it, settings |
 | `/opt/mynx/docs/bluetooth.md` | Bluetooth serial devices (SPP) and Bluetooth LE devices (GATT, BLE UART ports) |
 
 ## How it runs
@@ -141,6 +143,8 @@ their own.
 | `mynx usb`, `uf2`, `fix-links` | USB serial ports and raw USB devices, a serial monitor, UF2 flashing (`/opt/mynx/docs/usb.md`) |
 | `mynx android-sdk [install]` | the tools and files for building Android apps: what's there; `install` installs Debian's build tools and downloads Google's `r8.jar` and `android.jar` into `~/androidsdk` (shows what it does and asks; `--yes` skips that) |
 | `mynx install-apk FILE` | open Android's installer for an APK built here; the user taps Install (see "Building an Android app" in `/opt/mynx/docs/apps.md`) |
+| `mynx desktop` | desktop mode: `open`, `start`, `stop`, `status`, `install` of the X server and XFCE (`/opt/mynx/docs/desktop.md`) |
+| `mynx screen` | another phone as a screen: `pair`, `connect`, `status`, `place`, `unpair`, `send` (apps, tabs, the desktop), `take`, `align` (`/opt/mynx/docs/screen.md`) |
 | `mynx bt`, `ble` | Bluetooth serial ports, Bluetooth LE devices (`/opt/mynx/docs/bluetooth.md`) |
 | `mynx agent list` | the AI agents: installed or not, notifications on or off (`--tsv` for scripts) |
 | `mynx agent start [NAME [ARGS…]]` | start an agent in this terminal, with ARGS for it; offers to install it first if it's missing |
@@ -211,10 +215,14 @@ One `key = value` per line; `mynx settings` describes each.
   swipe on the terminal goes to the next tab (swipe left) or the
   one before (swipe right). It stops at the first and last tab;
   scrolling, pinching and selecting text are left alone.
-- `view`: `terminal` (default) or `touch`: what the app shows (the
-  launcher menu's Settings → Touch view switches to it). `touch`
-  opens on Home, the launcher menu's items as lists to tap, from the
-  same `menu.conf` and app folders; programs open in a tab. Its
+- `view`: `touch` (default) or `terminal`: what the app shows (the
+  launcher menu's Settings → Touch view switches back from the
+  terminal; touch Settings → Appearance → View to it). `touch`
+  opens on Home: a box to ask Claude Code ("What do you want to
+  make?"). ☰ opens the drawer: New chat, the chats, and under Linux
+  the launcher menu's items as lists to tap, from the same
+  `menu.conf` and app folders (programs open in a tab), and Terminal.
+  Its
   Settings are lists to tap too: Appearance (the view and the theme,
   for both views), AI agents, Terminal, Phone access, Background, undo,
   System info and Help (Update all, GitHub setup and the key bar and
@@ -247,6 +255,13 @@ One `key = value` per line; `mynx settings` describes each.
   apps): long-press to select, then Copy, Cut, Rename, Delete
   (permanent) or Share; Paste here; Chat here and Terminal here start
   Claude Code's chat or a shell in the folder shown.
+  The Linux desktop opens from either view (desktop mode:
+  `/opt/mynx/docs/desktop.md`): Linux desktop in the menu, Ctrl+Shift+D.
+- `desktop`: `xfce` (default) or `none`: what `mynx desktop start`
+  runs on the X server; `none` is the server alone.
+- `desktop-touch`: `touchpad` (default) or `direct`: a finger moves
+  a pointer, or clicks where it taps; switch it on the desktop with ⋮
+  (Ctrl+Shift+M).
 - `chat-mode`: `auto` (default), `default`, `plan` or `acceptEdits`:
   the permission mode new chats of touch view's Chat start in. `auto`
   lets Claude Code decide what's safe to run, asking less; `default`
@@ -399,6 +414,7 @@ line, in order; labels up to 20 characters. Actions:
 | `help` | Getting started (`mynx welcome`), Release notes (`mynx notes`), Report a bug (`mynx report`), About (`mynx about`) |
 | `welcome` | the welcome page (`mynx welcome` prints it) |
 | `touch-view` | switch the app to touch view (`mynx set view touch`); touch view leaves it out |
+| `desktop` | the Linux desktop (`mynx desktop open`) |
 | `exit` | close the tab |
 | `run COMMAND` | run a command in bash, e.g. `Top = run htop` |
 
@@ -437,7 +453,7 @@ with `pager`.
 Built-in bars: `shell`, `nnn`, `menu`, `mynx-edit`, `pager`, the games'
 `neon-rogue`, `neon-drive`, `neon-flap`, `game` for any other game, the
 apps' `compass`, `incline`, `torch`, `spectrum`, `dbmeter`, `tuner` and
-`metronome`, `serial` for the serial monitor, `service` for a background service shown as a tab, and
+`metronome`, `serial` for the serial monitor, `service` for a background service shown as a tab, `desktop` for desktop mode, and
 `agent` for AI agents (`claude`, `codex` and `gemini` typed in the shell,
 or started with `mynx agent start`; an agent's own bar, e.g. `claude`,
 wins when it exists). Typing them by name works through bash functions
@@ -461,7 +477,8 @@ Ctrl   = Ctrl
 - Any single character is a key: `l`, `/`, `=`.
 - Modifiers: `Ctrl+R`, `Alt+Left`, `Shift+Tab`, `Ctrl+Alt+Delete` (Shift: named keys only).
 - `"text"` is typed as is (`\"` for a quote).
-- `Ctrl` on its own is a sticky Ctrl for the next key typed.
+- `Ctrl` (or `Alt`) on its own is sticky: it holds for the next key
+  typed. `Super` and `Super+Up` work on the desktop only.
 - `Repeat` anywhere on the line: the button repeats while held. Arrows,
   PgUp/PgDn, Backspace and Delete repeat anyway. Repeating buttons send
   as soon as they're touched; others on release.

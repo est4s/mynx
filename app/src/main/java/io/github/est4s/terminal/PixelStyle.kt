@@ -158,6 +158,11 @@ object Pixel {
             5, 7, 2, 2, 7, 9, 2, 2, 5, 11, 2, 2,                  // >
             10, 11, 5, 2,                                         // _
         )
+        PixelIcon.DESKTOP -> intArrayOf(
+            2, 2, 16, 2, 2, 12, 16, 2, 2, 2, 2, 12, 16, 2, 2, 12, // the screen
+            5, 5, 7, 2, 5, 7, 2, 3, 10, 7, 2, 3, 5, 9, 7, 1,      // a window on it
+            9, 14, 2, 2, 5, 16, 10, 2,                            // stand and base
+        )
         PixelIcon.CHAT -> intArrayOf(
             2, 3, 16, 2, 2, 12, 16, 2, 2, 3, 2, 11, 16, 3, 2, 11, // the bubble
             5, 14, 4, 2, 5, 16, 2, 2,                             // its tail
@@ -241,30 +246,13 @@ class PixelMenuEntry(val label: String, val greyed: Boolean = false, val onTap: 
 /** A small menu in the pixel style, dropped from [anchor]'s end: Android's PopupMenu takes the system theme. */
 fun pixelMenu(anchor: View, entries: List<PixelMenuEntry>) {
     val context = anchor.context
-    val dp = { v: Int -> Pixel.dp(context, v) }
-    val shadow = dp(Pixel.SHADOW_DP)
-    val column = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        background = Pixel.box(context, fill = Pixel.CARD, border = Pixel.CYAN, shadow = true)
-        // Inside the 2 dp border, and the shadow's room right and bottom.
-        setPadding(dp(2), dp(2), dp(2) + shadow, dp(2) + shadow)
-        minimumWidth = dp(200)
-    }
+    val column = pixelMenuBox(context)
     val popup = PopupWindow(column, WRAP_CONTENT, WRAP_CONTENT, true).apply {
         setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         isOutsideTouchable = true
     }
     entries.forEach { entry ->
-        column.addView(TextView(context).apply {
-            text = entry.label
-            typeface = Pixel.label(context, 500)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setTextColor(if (entry.greyed) Pixel.DIM else Pixel.TEXT)
-            gravity = Gravity.CENTER_VERTICAL
-            minHeight = dp(48)
-            setPadding(dp(16), 0, dp(16), 0)
-            background = pixelRipple()
-            isFocusable = true
+        column.addView(pixelMenuRow(context, entry.label, entry.greyed).apply {
             setOnClickListener {
                 popup.dismiss()
                 entry.onTap()
@@ -272,6 +260,57 @@ fun pixelMenu(anchor: View, entries: List<PixelMenuEntry>) {
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
     popup.showAsDropDown(anchor, 0, 0, Gravity.END)
+}
+
+/** [pixelMenu]'s box, for its rows: the card with a cyan border and the pink shadow. */
+fun pixelMenuBox(context: Context): LinearLayout {
+    val dp = { v: Int -> Pixel.dp(context, v) }
+    val shadow = dp(Pixel.SHADOW_DP)
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        background = Pixel.box(context, fill = Pixel.CARD, border = Pixel.CYAN, shadow = true)
+        // Inside the 2 dp border, and the shadow's room right and bottom.
+        setPadding(dp(2), dp(2), dp(2) + shadow, dp(2) + shadow)
+        minimumWidth = dp(200)
+    }
+}
+
+/** One of [pixelMenu]'s rows, 48 dp high ([greyed]: dim text). */
+fun pixelMenuRow(context: Context, label: String, greyed: Boolean = false) = TextView(context).apply {
+    text = label
+    typeface = Pixel.label(context, 500)
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+    setTextColor(if (greyed) Pixel.DIM else Pixel.TEXT)
+    gravity = Gravity.CENTER_VERTICAL
+    minHeight = Pixel.dp(context, 48)
+    setPadding(Pixel.dp(context, 16), 0, Pixel.dp(context, 16), 0)
+    background = pixelRipple()
+    isFocusable = true
+}
+
+/** A row of choices (the text viewer's View | Edit): a box holding [pixelSegment]s. */
+fun pixelSegments(context: Context) = LinearLayout(context).apply {
+    orientation = LinearLayout.HORIZONTAL
+    background = Pixel.box(context, fill = Pixel.CARD, border = Pixel.LINE)
+    val p = Pixel.dp(context, 2)
+    setPadding(p, p, p, p)
+}
+
+/** One of [pixelSegments]' choices, styled by [stylePixelSegment]. */
+fun pixelSegment(context: Context, label: String, onTap: () -> Unit) = TextView(context).apply {
+    text = label
+    typeface = Pixel.label(context, 600)
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+    gravity = Gravity.CENTER
+    setPadding(Pixel.dp(context, 14), 0, Pixel.dp(context, 14), 0)
+    isFocusable = true
+    setOnClickListener { onTap() }
+}
+
+/** A choice that's [on] is filled cyan. */
+fun stylePixelSegment(view: TextView, on: Boolean) {
+    view.setTextColor(if (on) Pixel.BACKGROUND else Pixel.TEXT)
+    view.background = if (on) Pixel.box(view.context, fill = Pixel.CYAN, border = 0) else pixelRipple()
 }
 
 /** A [pixelDialog] on screen: [setOkEnabled] greys its main button (a [PixelDialog] field's check), [setNote] says why, [ok] presses it. */
@@ -300,6 +339,22 @@ class PixelDialog internal constructor(
     }
 }
 
+/** [pixelDialog]'s buttons: [label] on [fill] with a [border] (0: none) in [color], 44 dp high, at least 96 wide. */
+fun pixelButton(context: Context, label: String, fill: Int, border: Int, color: Int, onTap: () -> Unit) = TextView(context).apply {
+    val dp = { v: Int -> Pixel.dp(context, v) }
+    text = label
+    typeface = Pixel.label(context, 600)
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+    setTextColor(color)
+    gravity = Gravity.CENTER
+    minHeight = dp(44)
+    minWidth = dp(96)
+    setPadding(dp(16), 0, dp(16), 0)
+    background = Pixel.box(context, fill = fill, border = border, ripple = Pixel.LINE)
+    isFocusable = true
+    setOnClickListener { onTap() }
+}
+
 /**
  * A small dialog in the pixel style, as [pixelMenu]'s box: [title], then
  * [message] and/or [field] (styled here, the keyboard up for it), then
@@ -319,19 +374,7 @@ fun pixelDialog(
     val dp = { v: Int -> Pixel.dp(context, v) }
     val shadow = dp(Pixel.SHADOW_DP)
     val dialog = Dialog(context).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
-    fun button(label: String, fill: Int, border: Int, color: Int, onTap: () -> Unit) = TextView(context).apply {
-        text = label
-        typeface = Pixel.label(context, 600)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        setTextColor(color)
-        gravity = Gravity.CENTER
-        minHeight = dp(44)
-        minWidth = dp(96)
-        setPadding(dp(16), 0, dp(16), 0)
-        background = Pixel.box(context, fill = fill, border = border, ripple = Pixel.LINE)
-        isFocusable = true
-        setOnClickListener { onTap() }
-    }
+    fun button(label: String, fill: Int, border: Int, color: Int, onTap: () -> Unit) = pixelButton(context, label, fill, border, color, onTap)
     val okButton = if (danger) {
         button(ok, Pixel.PINK, 0, Pixel.PINK_TEXT) {}
     } else {
@@ -401,7 +444,7 @@ fun pixelDialog(
     return handle
 }
 
-enum class PixelIcon { MENU, PLUS, MIC, SEND, STOP, BACK, CHEVRON, TERMINAL, CHAT, CLOSE, MORE, CHECK, CAMERA, IMAGE, FILE, FOLDER, LINK, BOLT, CHIP, REFRESH, PLAY, PAUSE, NEXT, PREVIOUS, REPLAY, NOTE, PIN }
+enum class PixelIcon { MENU, PLUS, MIC, SEND, STOP, BACK, CHEVRON, TERMINAL, CHAT, CLOSE, MORE, CHECK, CAMERA, IMAGE, FILE, FOLDER, LINK, BOLT, CHIP, REFRESH, PLAY, PAUSE, NEXT, PREVIOUS, REPLAY, NOTE, PIN, DESKTOP }
 
 /** Text in another typeface (TypefaceSpan(Typeface) is API 28+): Pixelify Sans for headings in Chat's Markdown. */
 class PixelFontSpan(private val face: Typeface) : MetricAffectingSpan() {

@@ -11,7 +11,10 @@ services, development boards (USB serial, raw USB, UF2), Bluetooth
 (serial, BLE, BLE UART ports), web apps, and touch mode's Home and
 Chat for Claude Code (with artifact cards and the hand-off to a tab),
 and viewers for text, code, Markdown, audio, video, PDF and HTML,
-with a turn's changes as diffs in chat.
+with a turn's changes as diffs in chat, building Android apps
+(`mynx android-sdk`), desktop mode (XFCE on a built-in Termux:X11,
+starting again by itself), and the extended screen (a second phone
+showing apps, terminal tabs and the desktop).
 
 ---
 
@@ -51,47 +54,24 @@ prompt line ("Ask Claude…") with a mic button at its end.
 - The agent widget could open straight into a chat.
 
 ### Desktop mode
-Debian's graphical programs (a desktop such as XFCE, a browser, an
-IDE) on the phone, through **Termux:X11**, an X server for Android.
-- A third view, `view = desktop`, beside `terminal` and `touch`, and
-  switching between them like the other two.
-- **Shipped like proot** (maintainer's decision, 2026-11-20):
-  Termux:X11 is GPL-3.0, so it stays a separate program, built from
-  its source in CI (like `scripts/build-proot.sh`), shipped as a
-  native library run from `nativeLibraryDir`, credited in About
-  (`COMPONENTS`) with its licence in `tools/licenses/` and its source
-  linked. Nothing for users to install.
-- `mynx desktop start | stop`, with a session that starts a chosen
-  desktop and sets `DISPLAY` in new tabs; sound through the existing
-  sound device.
-- Works with an external display and a keyboard and mouse (Android's
-  desktop windowing), where it's most useful.
-- To check first, in a spike: whether its X server runs for an app
-  that isn't Termux, from under proot, and how fast it draws; and how
-  its Android side (the view that shows the screen, Java) stays
-  separate too: a process of its own talking to ours, not GPL code
-  in mynx's own classes.
+- If Termux:X11 stops working for us, a VNC server in Debian and a
+  viewer of our own may be the fallback; not decided.
+- An external display with a keyboard and mouse (Android's desktop
+  windowing) isn't planned for now (maintainer's decision,
+  2026-11-28).
 
 ### Extended screen
-Another Android phone (or tablet) next to the first one makes the
-screen bigger. Two ways, equally wanted; which comes first is decided
-later:
-- **One desktop across both** (desktop mode): the phones side by
-  side, the desktop's left half on one and its right half on the
-  other. Windows drag from one to the other and the pointer crosses
-  the edge, as with two monitors on a PC. The X server draws one wide
-  screen with two monitors (RandR), sized to the two displays, and
-  the second phone shows its half.
-- **A tab or a web app on the second phone**, while the first keeps
-  the rest. Terminal tabs travel as text (the terminal's output), not
-  pictures, so they stay sharp and light.
-- Both: the second phone runs mynx (or opens a page in its browser)
-  and pairs with the first over Wi-Fi (the same network or a
-  hotspot), by a code or QR code; perhaps USB later. Typing and touch
-  on either phone go to what it shows.
-- To check: how fast the second half of a desktop can be sent
-  (compressed frames of the changed areas over Wi-Fi), and lining the
-  halves up when the phones' screens differ in size or density.
+A second phone running mynx as a screen of the first: pairing,
+apps and terminal tabs sent to it, and the desktop across both are
+done. Left for later:
+- The screen linking again by itself (after a drop, at the app's
+  start).
+- The bridge (`mynx.js`) in an app sent to the screen.
+- Chats, Files and the viewers sent to the screen (the chat hub
+  shows one chat at a time: it needs a second one shown).
+- Typing with the screen's own keyboard into apps (into terminals it
+  works already, through its key bar and a hardware keyboard).
+  Later maybe half a keyboard on each phone.
 
 ### More of the phone
 Further `mynx` commands for the phone's hardware, through Android's

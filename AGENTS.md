@@ -58,7 +58,7 @@ without a trace in the code; git history has them.
 ## Development environment
 
 The maintainer develops on a **phone**: Claude Code runs in the app's own
-Debian, on a Pixel 10 (arm64, Android 16). The terminal is about 56
+Debian, on a Pixel 10 (arm64, Android 17). The terminal is about 56
 columns wide in portrait.
 
 Consequences:
@@ -140,7 +140,9 @@ first, which deletes Debian).
 **Releases:** push a tag `vX.Y.Z` → `release.yml` runs the tests, builds
 the same assets as `build.yml` (its steps are copied: change both),
 `assembleRelease`, checks the signature and publishes `mynx-X.Y.Z.apk` on
-GitHub Releases with generated notes (a `-suffix` tag makes a pre-release).
+GitHub Releases with generated notes (a `-suffix` tag makes a pre-release),
+beside `mynx-X.Y.Z-x11-source.tar.xz`, the GPL X server's corresponding
+source (`scripts/build-x11.sh` makes it).
 The release workflow must keep attaching `mynx-X.Y.Z.apk` under that
 name: installed apps find their update by it (`apkName()`). Release
 builds have no minify (R8 problems would only show on the phone).
@@ -203,7 +205,8 @@ location, sensors, camera and flashlight, sound files, sound device,
 USB serial bridge, serial preload, serial port names, proot's
 mynx_serial and mynx_links extensions, raw USB, UF2, Android SDK, Bluetooth serial,
 Bluetooth LE, BLE UART ports, rotation lock, vibration, sharing,
-updates, release notes, time zone, wakelock, background services, web
+updates, release notes, time zone, wakelock, background services, desktop mode,
+extended screen (pairing and the link; sending screens; terminals on B), web
 apps (part 1, and part 2: the bridge), touch mode's Home, touch
 mode's Files, viewers, more viewers, chat protocol, launcher shortcut, blocked `/proc` files, battery stand-in;
 then Termux library notes and proot notes.
@@ -292,6 +295,13 @@ Bugs that took a phone round to find; keep them from coming back.
   program) left the board in download mode. Linux changes both
   lines in one request; usb-serial-for-android sets them one at a
   time, so the order matters. Raising (the helper): DTR first.
+- **On Android 13, `window.insetsController` before `setContentView`
+  throws an NPE inside PhoneWindow** (the Nord 2, spike #117): use
+  `window.decorView.windowInsetsController`.
+- **A window on a display of our own never gets the window focus**
+  (nobody touches that display), so a WebView there thinks it has none
+  and its fields take no typing: `SentAppScreen`'s WebView says it has
+  it (untested on the phone yet).
 - **`LocalSocket` creates its socket in `connect()`**: setting
   `soTimeout` first throws "socket not created" (`UeventSender`
   failed on every send that way).
@@ -321,6 +331,11 @@ Bugs that took a phone round to find; keep them from coming back.
   run in the maintainer's own Debian, so a test linking to
   `/root/pixel-hero/assets` emptied it on every run. Use
   `deleteTree()` (`WebAppsTest.kt`), which deletes links themselves.
+- **Several Gradle daemons at once run the phone out of memory**
+  (4 GB each, one per worktree), and Android kills the app, with the
+  agents in it. `~/.gradle/gradle.properties` caps them locally (1 GB,
+  Kotlin's 512 MB, 10 minutes idle); run one Gradle at a time, and not
+  beside the Python suite.
 - **The first `assembleRelease` is the first time lint-vital runs**:
   debug builds skip it, so a release can fail on something debug
   builds never showed.
@@ -365,7 +380,9 @@ These come from the scope (`docs/ROADMAP.md`) and apply to every feature:
   `tools/lib/mynx/cli.py`; the licence texts ship in `tools/licenses/`
   (`/opt/mynx/licenses`). When you add, upgrade or patch a bundled
   component (proot or talloc versions in `scripts/build-proot.sh`, the
-  Termux libraries, the font), update both in the same change.
+  Termux:X11 commit in `scripts/build-x11.sh`, the Termux libraries, the
+  font), update both in the same change. For Termux:X11 that includes
+  `tools/licenses/X11-libraries.txt`, which its build checks.
 
 ---
 
@@ -470,6 +487,13 @@ on-device behaviour that can't be unit-tested gets an entry in the step's
   PR's branch when it's merged (the repo's auto-delete setting, on
   since 2026-10-13, maintainer's decision); delete the local branch
   yourself.
+- **Long-lived branches** for big features: desktop mode was built on
+  `desktop-dev` (2026-11-24) and the extended screen on `screen-dev`,
+  cut from it (2026-11-26), feature branches and PRs into them; both
+  went into `main` together (maintainer's decision, 2026-11-29) and
+  were deleted. Do the same for the next big feature when the
+  maintainer asks: its feature branches cut from it, PRs with
+  `--base` it, `main` merged in now and then.
 - **Docs before a merge** (maintainer's rule, 2026-10-20): never
   merge a branch without first updating the docs it makes stale (the
   work log's status and "Next", the roadmap, the README, this file),

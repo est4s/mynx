@@ -46,6 +46,8 @@ Commands:
   storage      storage [status] | allow: let Debian see all of the phone's storage
   audio        audio play FILE | record FILE [--seconds N]: sound
   sound        sound [status] | start | install: the sound device
+  desktop      desktop [status] | open | start | stop: desktop mode's X server and desktop (XFCE)
+  screen       screen [status] | pair [CODE [ADDRESS]] | connect | disconnect | unpair NAME | place SIDE | send app NAME | send tab [N|new] | take [ID] | align: another phone as a screen
   usb          usb [list] | allow [DEVICE] | url|path [PORT] | monitor [PORT]: USB devices and serial ports
   bt           bt [list] | bind DEVICE [PORT] | unbind PORT|DEVICE | settings: Bluetooth serial ports
   ble          ble scan | services DEVICE | read|write|notify DEVICE CHAR | connect DEVICE | bind DEVICE [nusN] | unbind PORT|DEVICE: Bluetooth LE devices
@@ -1475,6 +1477,212 @@ def run_steps(steps):
             raise Failure(f"'{step}' failed (exit {code})")
 
 
+SCREEN_USAGE = ("usage: mynx screen [status] | pair [CODE [ADDRESS]] | connect [NAME] | disconnect"
+                " | unpair NAME|all | place left|right|above|below | send [app] NAME | send tab [N|new] | send desktop"
+                " | take [ID|NAME|all] | align [offset MM | scale X | reset]")
+SCREEN_SIDES = ("left", "right", "above", "below")
+
+
+def cmd_screen(args, as_json):
+    sub = args[0] if args else "status"
+    rest = args[1:]
+    if sub == "status" and not rest:
+        answer = request("screen-status")
+        out(as_json, answer, screen_status_text(answer))
+    elif sub == "pair" and not rest:
+        return host_pairing(as_json)
+    elif sub == "pair" and len(rest) <= 2:
+        answer = request("screen-join", *rest)
+        out(as_json, answer, f"Paired with {answer['paired']['name']}: this phone is its screen now.")
+    elif sub == "connect" and len(rest) <= 1:
+        answer = request("screen-connect", *rest)
+        out(as_json, answer, f"Linked with {answer['connected']['name']}.")
+    elif sub == "disconnect" and not rest:
+        answer = request("screen-disconnect")
+        out(as_json, answer, "Screen: disconnected" if answer["disconnected"] else "Screen: not linked")
+    elif sub == "unpair" and rest:
+        answer = request("screen-unpair", " ".join(rest))
+        out(as_json, answer, f"Unpaired {', '.join(answer['unpaired'])} (pairing again needs a new code).")
+    elif sub == "place" and len(rest) == 1 and rest[0] in SCREEN_SIDES:
+        answer = request("screen-place", rest[0])
+        side = rest[0] if rest[0] in ("above", "below") else f"{rest[0]} of"
+        out(as_json, answer, f"Asked the host to put this phone {side} it." if answer["asked"]
+            else f"The screen sits {side} this phone.")
+    elif sub == "send" and rest and rest[0] == "tab" and len(rest) <= 2:
+        which = rest[1] if len(rest) == 2 else this_tab()
+        answer = request("screen-send", "tab", which)
+        sent = answer["screen"]
+        peer = (answer.get("connected") or {}).get("name", "the screen")
+        out(as_json, answer, f"Sent {sent['title']} to {peer} (mynx screen take {sent['id']} takes it back).")
+    elif sub == "send" and (len(rest) == 1 or (len(rest) == 2 and rest[0] == "app")):
+        # `send desktop` is the desktop; `send app desktop` an app of that name.
+        what = ["desktop"] if rest == ["desktop"] else ["app", rest[-1]]
+        answer = request("screen-send", *what)
+        sent = answer["screen"]
+        peer = (answer.get("connected") or {}).get("name", "the screen")
+        out(as_json, answer, f"Sent {sent['title']} to {peer} (mynx screen take {sent['id']} takes it back).")
+    elif sub == "align" and (not rest or rest == ["reset"] or (len(rest) == 2 and rest[0] in ("offset", "scale"))):
+        answer = request("screen-align", *rest)
+        note = " (as the phones' dpi say)" if answer.get("default") else ""
+        out(as_json, answer, f"{answer['phone']}: {answer['text']}{note}")
+    elif sub == "take" and len(rest) <= 1:
+        answer = request("screen-take", rest[0] if rest else "all")
+        titles = ", ".join(t["title"] for t in answer["taken"])
+        linked = answer.get("connected") or {}
+        if linked.get("role") == "host":
+            out(as_json, answer, f"Asked {linked['name']} to take back {titles}.")
+        else:
+            out(as_json, answer, f"Took back {titles}.")
+    else:
+        raise Usage(SCREEN_USAGE)
+    return 0
+
+
+def this_tab():
+    """`mynx screen send tab` with no number: the tab this runs in."""
+    shell = os.environ.get("MYNX_SHELL", "")
+    if not shell:
+        raise Usage("not run in a tab: give its number (mynx screen send tab N, 1 is the first) or new")
+    return f"shell:{shell}"
+
+
+def screen_status_text(answer):
+    linked = answer["connected"]
+    paired = answer["paired"]
+    if linked:
+        if linked["role"] == "screen":
+            what = "a screen of this phone"
+        else:
+            what = "this phone is its screen"
+        screen = linked.get("screen")
+        size = f" ({screen['width']}x{screen['height']}, {screen['density']} dpi)" if screen else ""
+        place = linked.get("place")
+        where = ""
+        if place in ("above", "below"):
+            where = f", {place} it"
+        elif place:
+            where = f", on its {place}" if linked["role"] == "screen" else f", {place} of it"
+        lines = [f"Screen: linked with {linked['name']}, {what}{size}{where}"]
+
+        def listed(streams, flag):
+            return ", ".join(f"{s['id']} {s['title']}" + (" (showing)" if s.get(flag) else "")
+                             + (" (terminal)" if s.get("kind") == "terminal" else "") for s in streams)
+        if answer.get("sent"):
+            lines.append("Sent there: " + listed(answer["sent"], "watched"))
+        if answer.get("shown"):
+            lines.append(f"From {linked['name']}: " + listed(answer["shown"], "watching"))
+        if answer.get("typing"):
+            lines.append("Typing goes there (it was touched last)" if linked["role"] == "screen"
+                         else f"Typing on {linked['name']} comes here")
+    elif not paired:
+        lines = ["Screen: not paired (mynx screen pair pairs another phone)"]
+    elif answer["lastEnd"]:
+        lines = [f"Screen: not linked ({answer['lastEnd']}; mynx screen connect links again)"]
+    else:
+        lines = ["Screen: not linked (mynx screen connect links again)"]
+    if paired:
+        lines.append("Paired: " + ", ".join(f"{p['name']} ({p['role']})" for p in paired))
+    if answer["pairing"]:
+        lines.append(f"Pairing: code {answer['pairing']}")
+    if answer["listening"]:
+        lines.append(f"Listening on port {answer['listening']}")
+    elif answer["problem"]:
+        lines.append(f"Not listening: {answer['problem']}")
+    return "\n".join(lines)
+
+
+def host_pairing(as_json):
+    """Shows the code (a new one after each wrong try) until a phone pairs."""
+    def show(line):
+        if as_json:
+            print(json.dumps(line), flush=True)
+            return
+        code = line["code"]
+        plain = code.replace(" ", "")
+        if line["wrong"]:
+            print(f"A wrong code was tried ({line['wrong']} of 3). New code: {code} (mynx screen pair {plain})", flush=True)
+            return
+        print(f"Pairing code: {code}\n"
+              "On the other phone (mynx dev or mynx, on the same Wi-Fi), run:\n"
+              f"  mynx screen pair {plain}", flush=True)
+        if line["addresses"]:
+            print(f"If it doesn't find this phone: mynx screen pair {plain} {line['addresses'][0]}", flush=True)
+        print("Waiting (Ctrl+C stops)…", flush=True)
+    answer = request("screen-pair", on_line=show)
+    if "paired" not in answer:
+        out(as_json, answer, "Pairing stopped.")
+        return 1
+    out(as_json, answer, f"Paired with {answer['paired']['name']}: it's this phone's screen now.")
+    return 0
+
+
+DESKTOP_USAGE = "usage: mynx desktop [status] | open | start | stop | install [--yes]"
+DESKTOP_SESSIONS = {"xfce": "XFCE", "none": "the X server alone"}
+
+
+def cmd_desktop(args, as_json):
+    sub = args[0] if args else "status"
+    if sub == "install" and args[1:] in ([], ["--yes"]) and not as_json:
+        return install_desktop("--yes" in args)
+    if len(args) > 1 or sub not in ("status", "open", "start", "stop"):
+        raise Usage(DESKTOP_USAGE)
+    answer = request("desktop-" + sub)
+    session = DESKTOP_SESSIONS.get(answer["session"], answer["session"])
+    where = f"DISPLAY={answer['display']} ({session})"
+    if sub == "start":
+        wait_for_x_server(answer)
+        text = f"Desktop: {'started' if answer['started'] else 'already running'} on {where}"
+    elif sub == "stop":
+        text = "Desktop: stopped" if answer["stopped"] else "Desktop: not running"
+    elif sub == "open":
+        text = (f"Desktop: opened, running on {where}" if answer["running"]
+                else "Desktop: opened (it starts if it isn't running)")
+    elif answer["running"] and answer["session"] != "none" and not answer["sessionRunning"]:
+        ended = (f"the {session} session ended, starting it again" if answer.get("restarting")
+                 else f"{answer['gaveUp']} (mynx desktop start starts it again)" if answer.get("gaveUp")
+                 else f"the {session} session has ended (mynx desktop start starts it again)")
+        text = f"Desktop: running on DISPLAY={answer['display']}; {ended}"
+    elif answer["running"]:
+        text = f"Desktop: running on {where}"
+    elif answer.get("restarting"):
+        text = "Desktop: stopped by itself, starting it again"
+    elif answer.get("gaveUp"):
+        text = f"Desktop: not running: {answer['gaveUp']} (mynx desktop start starts it)"
+    elif answer["problem"]:
+        text = f"Desktop: not running: {answer['problem']}"
+    else:
+        text = "Desktop: not running (mynx desktop start starts it)"
+    out(as_json, answer, text)
+    return 0
+
+
+def install_desktop(yes):
+    """Installs the packages the app says the `desktop` setting's session
+    lacks, without their recommends (xfce4's would bring Xorg's server)."""
+    answer = request("desktop-status")
+    session = DESKTOP_SESSIONS.get(answer["session"], answer["session"])
+    packages = answer.get("install") or []
+    if not packages:
+        print(f"Desktop: everything it needs ({session}) is installed")
+        return 0
+    print(f"Installing what the desktop ({session}) needs runs:\n")
+    if not apt_install(["--no-install-recommends", *packages], yes, "Run it?"):
+        print("Not installed.")
+        return 1
+    print("\nDesktop: installed. mynx desktop start starts it, as opening the desktop does.")
+    return 0
+
+
+def wait_for_x_server(answer):
+    """Returns once the X server takes connections on its socket."""
+    deadline = time.monotonic() + 4 * float(os.environ.get("MYNX_TIMEOUT", "5"))
+    while time.monotonic() < deadline:
+        if server_answers("unix:" + answer["socket"]):
+            return
+        time.sleep(0.1)
+    raise Failure(f"the X server didn't start: see {answer['log']}")
+
+
 ANDROID_SDK_USAGE = "usage: mynx android-sdk [status] | install [--yes]"
 
 
@@ -2045,6 +2253,25 @@ COMPONENTS = [
      "source": "https://www.samba.org/ftp/talloc/talloc-2.5.0.tar.gz",
      "note": "Samba's memory allocator, linked into proot statically, with its "
              "libreplace."},
+    {"name": "Termux:X11", "version": "24ce207", "license": "GPL-3.0",
+     "source": "https://github.com/termux/termux-x11",
+     "note": "The X server behind desktop mode. The app runs it as a separate "
+             "program (libXlorie.so, and termux-x11.jar with only its CmdEntryPoint), "
+             "built from that commit with the app's patch, which loads it from the "
+             "app and keeps it to this phone; the patch: "
+             "https://github.com/est4s/mynx/tree/main/x11. Each release's exact "
+             "source, patch, build script and libraries included, is "
+             "mynx-VERSION-x11-source.tar.xz on its page: "
+             "https://github.com/est4s/mynx/releases"},
+    {"name": "X.Org X server and libraries", "version": "21.1.26", "license": "X11-libraries",
+     "source": "https://gitlab.freedesktop.org/xorg/xserver",
+     "note": "Built into libXlorie.so at the commits Termux:X11 pins: the X server, "
+             "xorgproto, xtrans, libX11 (parts), libxkbfile, xkbcomp, libXau, libXdmcp, "
+             "libXfont2, libfontenc, libxshmfence, libxcvt (all from "
+             "https://gitlab.freedesktop.org/xorg), pixman, libtirpc, libepoxy and "
+             "libandroid-shmem. MIT/X11-style licences, libtirpc's and "
+             "libandroid-shmem's BSD-3-Clause; each one's notices are in the "
+             "X11-libraries text below."},
     {"name": "Termux terminal-emulator and terminal-view", "version": "v0.118.3",
      "license": "Apache-2.0", "source": "https://github.com/termux/termux-app",
      "note": "The terminal on screen (from termux-app, libraries only)."},
@@ -2071,7 +2298,7 @@ COMPONENTS = [
 # The licence files in /opt/mynx/licenses/, in the order they're shown:
 # the app's own first.
 LICENSE_FILES = ["MIT", "GPL-2.0", "LGPL-3.0", "GPL-3.0", "Apache-2.0", "OFL-1.1", "OFL-1.1-pixelify-sans",
-                 "MIT-usb-serial-for-android"]
+                 "MIT-usb-serial-for-android", "X11-libraries"]
 
 
 def wrap(text, indent="  ", width=56):
@@ -2529,7 +2756,7 @@ COMMANDS = {
     "vibrate": cmd_vibrate, "clipboard": cmd_clipboard, "share": cmd_share,
     "location": cmd_location, "sensor": cmd_sensor, "battery": cmd_battery, "camera": cmd_camera, "torch": cmd_torch,
     "rotation": cmd_rotation, "storage": cmd_storage,
-    "audio": cmd_audio, "sound": cmd_sound, "app": cmd_app, "service": cmd_service, "usb": cmd_usb, "bt": cmd_bt, "ble": cmd_ble,
+    "audio": cmd_audio, "sound": cmd_sound, "desktop": cmd_desktop, "screen": cmd_screen, "app": cmd_app, "service": cmd_service, "usb": cmd_usb, "bt": cmd_bt, "ble": cmd_ble,
     "fix-links": cmd_fix_links, "uf2": cmd_uf2,
     "install-apk": cmd_install_apk, "android-sdk": cmd_android_sdk, "welcome": cmd_welcome, "notes": cmd_notes, "report": cmd_report, "github": cmd_github, "update": cmd_update, "about": cmd_about, "version": cmd_version, "help": cmd_help,
 }
