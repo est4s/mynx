@@ -3231,6 +3231,242 @@ while read -r line; do echo "$line"; done < {self.tmp.name}/git.src > {bin_dir}/
         self.assertEqual(run.returncode, 2)
         self.assertIn("usage: mynx sound [status] | start | install [--yes]", run.stderr)
 
+    # --- screen -------------------------------------------------------------
+
+    def screen_status(self, **fields):
+        """The app's screen-* answer: not paired, not linked, unless [fields] say."""
+        answer = {"ok": True, "id": "aa" * 16, "name": "Pixel 10", "hosting": "auto", "listening": None,
+                  "problem": None, "pairing": None, "place": "right", "connected": None, "lastEnd": None,
+                  "paired": []}
+        answer.update(fields)
+        return answer
+
+    NORD = {"id": "bb" * 16, "name": "Nord 2", "role": "screen", "since": 0}
+
+    def test_screen_status_when_nothing_is_paired(self):
+        self.start_app({"screen-status": self.screen_status()})
+        run = self.mynx("screen")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "Screen: not paired (mynx screen pair pairs another phone)\n")
+        self.assertEqual(self.app.seen, ["screen-status"])
+
+    def test_screen_status_of_a_linked_host(self):
+        linked = {"id": "bb" * 16, "name": "Nord 2", "role": "screen", "since": 0,
+                  "screen": {"width": 1080, "height": 2400, "density": 480, "rotation": 0}, "place": "left"}
+        self.start_app({"screen-status": self.screen_status(listening=7391, connected=linked, paired=[self.NORD],
+                                                            place="left")})
+        run = self.mynx("screen", "status")
+        self.assertEqual(run.stdout,
+                         "Screen: linked with Nord 2, a screen of this phone (1080x2400, 480 dpi), on its left\n"
+                         "Paired: Nord 2 (screen)\n"
+                         "Listening on port 7391\n")
+
+    def test_screen_status_of_a_screen_says_why_the_link_ended(self):
+        host = {"id": "aa" * 16, "name": "Pixel 10", "role": "host", "since": 0}
+        self.start_app({"screen-status": self.screen_status(name="Nord 2", paired=[host],
+                                                            lastEnd="Pixel 10 didn't answer for 15 s")})
+        run = self.mynx("screen", "status")
+        self.assertEqual(run.stdout,
+                         "Screen: not linked (Pixel 10 didn't answer for 15 s; mynx screen connect links again)\n"
+                         "Paired: Pixel 10 (host)\n")
+
+    def test_screen_status_as_json(self):
+        answer = self.screen_status(paired=[self.NORD])
+        self.start_app({"screen-status": answer})
+        run = self.mynx("screen", "status", "--json")
+        self.assertEqual(json.loads(run.stdout), answer)
+
+    def test_screen_pair_on_the_host_shows_the_code_until_a_phone_pairs(self):
+        line = {"code": "123 456", "name": "Pixel 10", "port": 7391, "addresses": ["192.168.1.10"], "wrong": 0}
+        again = dict(line, code="654 321", wrong=1)
+        self.start_app({"screen-pair": {"ok": True, "paired": self.NORD, "_lines": [line, again]}})
+        run = self.mynx("screen", "pair")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout,
+                         "Pairing code: 123 456\n"
+                         "On the other phone (mynx dev or mynx, on the same Wi-Fi), run:\n"
+                         "  mynx screen pair 123456\n"
+                         "If it doesn't find this phone: mynx screen pair 123456 192.168.1.10\n"
+                         "Waiting (Ctrl+C stops)…\n"
+                         "A wrong code was tried (1 of 3). New code: 654 321 (mynx screen pair 654321)\n"
+                         "Paired with Nord 2: it's this phone's screen now.\n")
+        self.assertEqual(self.app.requests, [["screen-pair"]])
+
+    def test_screen_pair_with_a_code_joins_the_host(self):
+        host = {"id": "aa" * 16, "name": "Pixel 10", "role": "host"}
+        self.start_app({"screen-join": {"ok": True, "paired": host}})
+        run = self.mynx("screen", "pair", "123 456")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "Paired with Pixel 10: this phone is its screen now.\n")
+        self.assertEqual(self.app.requests, [["screen-join", "123 456"]])
+
+    def test_screen_pair_with_a_code_and_an_address(self):
+        self.start_app({"screen-join": {"ok": True, "paired": {"id": "aa" * 16, "name": "Pixel 10", "role": "host"}}})
+        self.mynx("screen", "pair", "123456", "192.168.1.10")
+        self.assertEqual(self.app.requests, [["screen-join", "123456", "192.168.1.10"]])
+
+    def test_screen_pair_with_a_wrong_code_says_so(self):
+        self.start_app({"screen-join": {"ok": False, "error": "wrong code: pairing failed (check the code the host shows)"}})
+        run = self.mynx("screen", "pair", "000000")
+        self.assertEqual(run.returncode, 2)
+        self.assertEqual(run.stderr, "mynx: wrong code: pairing failed (check the code the host shows)\n")
+
+    def test_screen_connect_disconnect_and_unpair(self):
+        host = {"id": "aa" * 16, "name": "Pixel 10", "role": "host"}
+        self.start_app({
+            "screen-connect": {"ok": True, "connected": host},
+            "screen-disconnect": self.screen_status(disconnected=True),
+            "screen-unpair": self.screen_status(unpaired=["Pixel 10"]),
+        })
+        self.assertEqual(self.mynx("screen", "connect").stdout, "Linked with Pixel 10.\n")
+        self.assertEqual(self.mynx("screen", "connect", "Pixel 10").stdout, "Linked with Pixel 10.\n")
+        self.assertEqual(self.mynx("screen", "disconnect").stdout, "Screen: disconnected\n")
+        self.assertEqual(self.mynx("screen", "unpair", "Pixel", "10").stdout,
+                         "Unpaired Pixel 10 (pairing again needs a new code).\n")
+        self.assertEqual(self.app.requests, [["screen-connect"], ["screen-connect", "Pixel 10"], ["screen-disconnect"],
+                                             ["screen-unpair", "Pixel 10"]])
+
+    def test_screen_place(self):
+        self.start_app({"screen-place": lambda side: self.screen_status(place=side, asked=False)})
+        run = self.mynx("screen", "place", "left")
+        self.assertEqual(run.stdout, "The screen sits left of this phone.\n")
+        self.assertEqual(self.app.requests, [["screen-place", "left"]])
+
+    def test_screen_place_from_the_screen_asks_the_host(self):
+        self.start_app({"screen-place": self.screen_status(asked=True)})
+        run = self.mynx("screen", "place", "above")
+        self.assertEqual(run.stdout, "Asked the host to put this phone above it.\n")
+
+    ALIGN = {"ok": True, "phone": "Nord 2", "id": "bb" * 16, "offset": 1.5, "scale": 1.012, "default": False,
+             "text": "offset +1.5 mm · scale 1.012"}
+
+    def test_screen_align_shows_sets_and_resets(self):
+        self.start_app({"screen-align": self.ALIGN})
+        run = self.mynx("screen", "align")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "Nord 2: offset +1.5 mm · scale 1.012\n")
+        self.mynx("screen", "align", "offset", "1.5")
+        self.mynx("screen", "align", "scale", "1.012")
+        self.mynx("screen", "align", "reset")
+        self.assertEqual(self.app.requests, [["screen-align"], ["screen-align", "offset", "1.5"],
+                                             ["screen-align", "scale", "1.012"], ["screen-align", "reset"]])
+        run = self.mynx("--json", "screen", "align")
+        self.assertEqual(json.loads(run.stdout)["scale"], 1.012)
+
+    def test_screen_align_says_when_its_the_default(self):
+        self.start_app({"screen-align": dict(self.ALIGN, offset=0.0, scale=1.0, default=True,
+                                             text="offset 0 mm · scale 1.000")})
+        run = self.mynx("screen", "align", "reset")
+        self.assertEqual(run.stdout, "Nord 2: offset 0 mm · scale 1.000 (as the phones' dpi say)\n")
+
+    def test_screen_align_wants_a_number(self):
+        self.start_app({})
+        run = self.mynx("screen", "align", "offset")
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("align", run.stderr)
+        self.assertEqual(self.app.requests, [])
+
+    LINKED = {"id": "bb" * 16, "name": "Nord 2", "role": "screen", "since": 0,
+              "screen": {"width": 1080, "height": 2400, "density": 440, "rotation": 0}, "place": "right"}
+    HERO = {"id": 1, "kind": "app", "name": "pixel-hero", "title": "Pixel Hero", "width": 1080, "height": 2400,
+            "watched": True}
+
+    def test_screen_send_an_app(self):
+        answer = self.screen_status(connected=self.LINKED, screen={"id": 1, "title": "Pixel Hero", "name": "pixel-hero"},
+                                    sent=[self.HERO], shown=[], typing=False)
+        self.start_app({"screen-send": answer})
+        run = self.mynx("screen", "send", "app", "pixel-hero")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "Sent Pixel Hero to Nord 2 (mynx screen take 1 takes it back).\n")
+        # An app is what's sent when nothing says what.
+        self.mynx("screen", "send", "pixel-hero")
+        self.assertEqual(self.app.requests, [["screen-send", "app", "pixel-hero"], ["screen-send", "app", "pixel-hero"]])
+
+    def test_screen_send_the_desktop(self):
+        desktop = dict(self.HERO, kind="desktop", name="desktop", title="Linux desktop")
+        answer = self.screen_status(connected=self.LINKED, screen={"id": 1, "title": "Linux desktop", "name": "desktop"},
+                                    sent=[desktop], shown=[], typing=False)
+        self.start_app({"screen-send": answer})
+        run = self.mynx("screen", "send", "desktop")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "Sent Linux desktop to Nord 2 (mynx screen take 1 takes it back).\n")
+        # An app called desktop is still an app.
+        self.mynx("screen", "send", "app", "desktop")
+        self.assertEqual(self.app.requests, [["screen-send", "desktop"], ["screen-send", "app", "desktop"]])
+    BASH = {"id": 3, "kind": "terminal", "name": "2", "title": "bash", "columns": 48, "rows": 30}
+
+    def test_screen_send_a_tab_by_number_new_or_this_one(self):
+        answer = self.screen_status(connected=self.LINKED, screen={"id": 3, "kind": "terminal", "title": "bash", "name": "2"},
+                                    sent=[self.BASH], shown=[], typing=False)
+        self.start_app({"screen-send": answer})
+        run = self.mynx("screen", "send", "tab", "2")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, "Sent bash to Nord 2 (mynx screen take 3 takes it back).\n")
+        self.mynx("screen", "send", "tab", "new")
+        # No number: the tab mynx runs in.
+        self.mynx("screen", "send", "tab", env={"MYNX_SHELL": "7"})
+        self.assertEqual(self.app.requests,
+                         [["screen-send", "tab", "2"], ["screen-send", "tab", "new"], ["screen-send", "tab", "shell:7"]])
+
+    def test_screen_send_tab_outside_a_tab_needs_its_number(self):
+        self.start_app({})
+        run = self.mynx("screen", "send", "tab")
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("mynx screen send tab N", run.stderr)
+        self.assertEqual(self.app.requests, [])
+
+    def test_screen_send_refused(self):
+        self.start_app({"screen-send": {"ok": False, "error": "no screen is linked (mynx screen connect on the other phone links it)"}})
+        run = self.mynx("screen", "send", "app", "nope")
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("no screen is linked", run.stderr)
+
+    def test_screen_take_on_the_host_and_on_the_screen(self):
+        self.start_app({"screen-take": self.screen_status(connected=self.LINKED, taken=[{"id": 1, "title": "Pixel Hero"}],
+                                                          sent=[], shown=[], typing=False)})
+        self.assertEqual(self.mynx("screen", "take").stdout, "Took back Pixel Hero.\n")
+        self.assertEqual(self.mynx("screen", "take", "1").stdout, "Took back Pixel Hero.\n")
+        self.assertEqual(self.app.requests, [["screen-take", "all"], ["screen-take", "1"]])
+
+    def test_screen_take_on_the_screen_asks_the_host(self):
+        host = dict(self.LINKED, name="Pixel 10", role="host")
+        self.start_app({"screen-take": self.screen_status(name="Nord 2", connected=host, taken=[{"id": 1, "title": "Pixel Hero"}],
+                                                          sent=[], shown=[], typing=False)})
+        self.assertEqual(self.mynx("screen", "take", "all").stdout, "Asked Pixel 10 to take back Pixel Hero.\n")
+
+    def test_screen_status_lists_what_is_sent_and_shown(self):
+        notes = dict(self.HERO, id=2, name="notes", title="Notes", watched=False)
+        self.start_app({"screen-status": self.screen_status(listening=7391, connected=self.LINKED, paired=[self.NORD],
+                                                            sent=[self.HERO, notes, self.BASH], shown=[], typing=True)})
+        run = self.mynx("screen")
+        self.assertEqual(run.stdout,
+                         "Screen: linked with Nord 2, a screen of this phone (1080x2400, 440 dpi), on its right\n"
+                         "Sent there: 1 Pixel Hero (showing), 2 Notes, 3 bash (terminal)\n"
+                         "Typing goes there (it was touched last)\n"
+                         "Paired: Nord 2 (screen)\n"
+                         "Listening on port 7391\n")
+
+    def test_screen_status_on_the_screen_lists_what_the_host_sent(self):
+        host = dict(self.LINKED, name="Pixel 10", role="host", place=None)
+        self.start_app({"screen-status": self.screen_status(name="Nord 2", connected=host, paired=[dict(self.NORD, name="Pixel 10", role="host")],
+                                                            sent=[], shown=[{"id": 1, "kind": "app", "title": "Pixel Hero", "watching": True},
+                                                                                 {"id": 2, "kind": "terminal", "title": "bash"}],
+                                                            typing=False)})
+        run = self.mynx("screen")
+        self.assertEqual(run.stdout,
+                         "Screen: linked with Pixel 10, this phone is its screen (1080x2400, 440 dpi)\n"
+                         "From Pixel 10: 1 Pixel Hero (showing), 2 bash (terminal)\n"
+                         "Paired: Pixel 10 (host)\n")
+
+    def test_screen_usage(self):
+        self.start_app({})
+        for args in (["place"], ["place", "behind"], ["unpair"], ["frobnicate"], ["disconnect", "x"],
+                     ["send"], ["send", "tab", "1", "2"], ["send", "window", "x"], ["take", "1", "2"]):
+            run = self.mynx("screen", *args)
+            self.assertEqual(run.returncode, 2, args)
+            self.assertIn("usage: mynx screen", run.stderr)
+        self.assertEqual(self.app.requests, [])
+
     # --- desktop ------------------------------------------------------------
 
     def desktop_status(self, **fields):

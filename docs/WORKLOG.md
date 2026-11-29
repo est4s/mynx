@@ -26,6 +26,72 @@ phone test, is `git show 22c111c:docs/WORKLOG.md` (up to 92:
 
 ## Next
 
+### 0a. Extended screen (on `screen-dev`)
+
+Plan (maintainer's, 2026-11-26; roadmap "Extended screen"). Phone A
+is the Pixel 10 (Android 17), phone B the OnePlus Nord 2 (Android
+13). Each step a PR into `screen-dev`, by subagents.
+1. **Spikes: done** (entry 224; PRs #117 and #118, never to be
+   merged): a screen streamed as video, and a second X monitor.
+2. **Core: passed on both phones** (entry 223, PR #119; Pixel 10
+   as A, Nord 2 as B, 2026-11-26): pairing (a wrong code, then the
+   right one), status, `place` from either phone, reconnecting
+   without a code (after A's restart too), unpairing both,
+   `screen-host off`. The defaults the agent picked stand (entry 223).
+3. **3a, apps sent to B as video: passed on both phones** (entry
+   225, PR #122; Pixel 10 as A, Nord 2 as B, 2026-11-26, with a test
+   app of touch pad, buttons, text fields, a list and a load
+   counter): send, touch (several fingers; "close enough, a bit
+   laggy"), scrolling, typing from A's keyboard, A usable meanwhile,
+   Back and show again, take back (storage survived), `mynx screen
+   send`/`take` on both, the link dropping, 30 fps / 4 Mbit/s. The
+   bridge doesn't answer on a sent app, as expected. The agent's
+   decisions stand (entry 225).
+4. **3b, terminal tabs on B as text: passed on both phones** (entry
+   227, PR #123; Pixel 10 as A, Nord 2 as B, 2026-11-26): sending a
+   tab and a new one, typing from A, htop / vim / less on B,
+   resizing, scrollback and copy on B, a flood, every way of taking
+   back, the link dropping, a shell's exit. The agent's decisions
+   stand (entry 227).
+5. **3c, the desktop on B: passed on both phones** (entry 228, PR
+   #124, protocol version 4; Pixel 10 as A, Nord 2 as B, 2026-11-27):
+   a monitor of its own and the second half (`screen-desktop = extend
+   | span`), through the SurfaceTexture bridge; every step of entry
+   228's test, the place moving live included (run 45896394265). The
+   agent's decisions stand (entry 228).
+6. **Flaky `ScreenLinkTest` on CI: fixed** (entry 229, PR into
+   `screen-dev`): two races in `ScreenLink`, each reproduced by a
+   test. Nothing to try on the phones; watch CI for more.
+7. **Pairing from touch settings: passed on both phones** (entry
+   230, PR #126; Pixel 10 as A, Nord 2 as B, 2026-11-27): the host
+   and screen pages, a wrong code, pairing, the paired phones' pages
+   ("the rest seems to be working", build 45961985287). The code's
+   2 and 5 were hard to read in the pixel font; the values' font
+   fixed it (build 45997763400), then the maintainer said merge.
+   The agent's decisions stand (entry 230).
+8. **The desktop across both phones: passed on both phones** (entry
+   232, PR #129, protocol version 5; Pixel 10 as A, Nord 2 as B,
+   2026-11-28, build 46031614799: "all seem to work well"): the ⋮
+   menu's Other phone section, the matched default sizes in both
+   modes, Align screens and `mynx screen align`, and PR #128's menu
+   with the desktop on B (Touch with the shared pointer, Shut down).
+   The agent's decisions stand (entry 232).
+9. **Turning B: passed on both phones** (entry 233, PR #130,
+   protocol version 6; Pixel 10 as A, Nord 2 as B, 2026-11-28, build
+   46082567112: "it works really well"). The agent's decisions stand
+   (entry 233).
+10. **Into `desktop-dev`, then `main`** (maintainer's decision,
+   2026-11-29): entry 235; branch `screen-into-desktop` (from
+   `screen-dev`, with `desktop-dev` merged in), PR into
+   `desktop-dev` (PR #132). **Passed on both phones** (2026-11-29,
+   build 46254199386, B in `span` mode; entry 235).
+11. **Then (left for later):** B linking again by itself (after a drop,
+   at the app's start); the bridge (`mynx.js`) on a sent app; chats (the
+   chat hub shows one chat at a time: it needs a second one shown),
+   Files and viewers sent to B; typing with B's own keyboard (into
+   apps; into terminals it works already through B's key bar and a
+   hardware keyboard).
+
 ### 0. Desktop mode (on `desktop-dev`)
 
 Plan (maintainer's, 2026-11-24; roadmap "Desktop mode"). Each step is
@@ -51,8 +117,10 @@ a PR into `desktop-dev`.
    PR #131; Pixel 10, 2026-11-29, build 46222536247: the script
    17/17, the picture right after every restart). The agent's
    decisions stand unless the maintainer says otherwise (entry 234).
-8. **Then, what's left:** a last pass over `tools/docs/desktop.md`;
-   then merge `desktop-dev` into `main` (with the README, roadmap
+8. **Then, what's left:** the extended screen comes in first
+   ("Next" 0a step 10); a last pass over `tools/docs/desktop.md`
+   (and `tools/docs/screen.md`'s desktop parts); then merge
+   `desktop-dev` into `main` (with the README, roadmap
    and this log brought up to date, and a release build checked:
    `assembleRelease` runs lint-vital, which debug builds skip). An
    external display isn't wanted for now (maintainer's decision,
@@ -102,6 +170,47 @@ a PR into `desktop-dev`.
 ---
 
 ## Log
+
+### 2026-11-29 (235): The extended screen into `desktop-dev`
+
+- **Passed on both phones** (Pixel 10 as A, Nord 2 as B, build
+  46254199386, by an agent on A and the maintainer): the script
+  18/18 on A with the picture right after; ⋮ → Restart desktop and
+  the X server killed with the desktop on B both showed the new
+  desktop on both phones, taps working, B's part given a fresh
+  surface; turning B and Align screens as before. Only `span` mode
+  was tried with the restarts, not `extend`. The X server's log
+  said "the the view's config": fixed in `x11/termux-x11.patch`.
+
+- **Maintainer's decision (2026-11-29):** `screen-dev` goes into
+  `desktop-dev`, then `desktop-dev` into `main`, so both ship in one
+  release (every extended screen step passed on both phones; what's
+  left there is for later). Then both branches are retired
+  (`AGENTS.md` "Conventions", at the merge into `main`).
+- Branch `screen-into-desktop` from `screen-dev`, `desktop-dev` merged
+  in (PR #131's restarts and new surfaces), PR into `desktop-dev`.
+  Conflicts in `DesktopLink`, `DesktopView` (the surface handover
+  beside the other phone's part and the SurfaceView's placing) and
+  this log. The SurfaceView put in for a new server keeps where
+  `placeSurface()` put the old one.
+- **Built for the merge:** the other phone's surface had the same
+  flaw as ours: after a restart the new X server would be handed the
+  bridge's surface the old one drew into. The link now holds it back
+  (`secondUse`, core's `DesktopSurfaceUse` again) and `DesktopCaster`
+  starts the encoder again with a new bridge (`onSecondStale`). Not
+  tried on two phones yet.
+- **Phone test** (Pixel 10 as A, Nord 2 as B, both on this build,
+  paired, XFCE on A):
+  1. A alone: entry 234's test (the script, and icons selected
+     before each restart: none after it, taps at once).
+  2. The desktop on B (⋮ → Other phone → Desktop there), both modes:
+     it shows on B as before, the pointer crosses the seam.
+  3. With the desktop on B and on A: ⋮ → Restart desktop on A. Both
+     phones show the new desktop (icons selected before: none after),
+     taps work on both, no going home.
+  4. The same with `kill $(cat /tmp/.X0-lock)` in a tab on A, the
+     desktop open on A and shown on B.
+  5. Turning B, and Align screens: as before (entries 233, 232).
 
 ### 2026-11-28 (234): Desktop mode: starting again by itself
 
@@ -167,6 +276,107 @@ a PR into `desktop-dev`.
   4. ⋮ → Restart desktop, and ⋮ → Shut down: as before, nothing
      restarts after Shut down (`mynx desktop` stays not running).
 
+### 2026-11-28 (233): Extended screen: turning B
+
+- **Passed on both phones** (build 46082567112), merged as PR #130.
+
+- Branch `screen-rotate` from `screen-dev`, PR into `screen-dev`.
+  Core tested here (`ScreenTurnTest`, `DesktopTurnTest`,
+  `ScreenLinkTest`, `ScreenProtocolTest`); the app's side only
+  compiled in CI. Not tried on two phones by the agent: "Next" 0a step
+  9 has the test.
+- **Maintainer's request (2026-11-28):** turning A re-laid out the
+  desktop, but turning B did nothing on A: B kept the portrait picture,
+  shrunk into its landscape screen with big bands (the link sent
+  ScreenInfo once, as it started). Now B's turns reach A and the
+  layout follows, in both modes.
+- **Built:** protocol version 6. `ScreenLink.screenChanged()` (the
+  service's `DisplayListener` on the default display, and its
+  `onConfigurationChanged`) says this phone's ScreenInfo again once
+  it has settled (`SCREEN_SETTLE_MS`, 250 ms; quick turns say only
+  the last, and nothing goes if it's what the other heard last); the
+  host hears each new one (`peerScreenChanged`) and
+  `ScreenShare.peerScreenChanged` resizes what's sent there: the
+  encoder stops, `ScreenCasting.resize` (an app's VirtualDisplay
+  resized; the desktop laid out again by `desktopFit` with B's new
+  size and video), the stream announced again at its new size (a
+  StreamStart of a known stream), the encoder started again if
+  watched, its pacer waiting for a key frame. B turns that StreamStart
+  into `resized` (not a new show: its Home stays if it's on) and
+  restarts its decoder at the new size; the codec config is kept by
+  the view, as the new one may reach the old decoder first.
+- **Agent's decisions, to confirm:**
+  - A version bump, though ScreenInfo existed: a version 5 host would
+    take B's new size silently and do nothing, so both phones must
+    update (the usual "update mynx on both").
+  - The stream keeps its id across a turn (announced again, not ended
+    and sent anew), so B's Home and what it watches stay as they were.
+  - Debounced on B only (250 ms); A coalesces by reading the latest
+    size when its posted work runs, so an older one finds nothing new.
+  - Terminal tabs on B were already fine (B's view asks its own size);
+    nothing changed there. A turning was already handled by A's view.
+  - Turning upside down (same size) re-lays out (no change) but doesn't
+    restart the video.
+- **Tests that passed at once:** `DesktopTurnTest` (both orders, both
+  landscape stacked and side by side, the offset after the seam's edge
+  changes, rulers and drags after a turn) passed without code changes:
+  `desktopFit` already took any shape; they pin that down. The link's,
+  the share's and the version's tests failed first.
+
+### 2026-11-27 (232): Extended screen: the desktop across both phones
+
+- **Passed on both phones** (2026-11-28, build 46031614799), merged
+  as PR #129.
+
+- Branch `screen-desktop-fit` from `screen-dev`, PR into
+  `screen-dev`. Core and `mynx` tested here (`ScreenFitTest`,
+  `DesktopScreensTest`, `DesktopMenuTest`, `ScreenPairsTest`,
+  `ScreenLinkTest`, `ScreenShareTest`, `test_mynx.py`); the app's side
+  only compiled in CI, with Robolectric tests (`DesktopMenuViewTest`)
+  and screenshots (`desktop-menu-other*`, `desktop-align*`,
+  `screen-align-stream*`). Not tried on two phones by the agent:
+  "Next" 0a step 8 has the test.
+- **Maintainer's requests (2026-11-27):** an Other phone section in
+  the ⋮ menu (Screen sits, Desktop there, Align screens…); default
+  sizes so a full-screen window in span mode lines up across the
+  seam (an X pixel the same physical size on both, by each phone's
+  real dpi; the shared extent the smaller usable one, bands on the
+  taller; both modes); Align screens for fine-tuning (rulers on both,
+  drag and pinch on B, Done / Reset / Cancel, per pair) and `mynx
+  screen align`.
+- **Built:** core's `desktopFit()` (`ScreenFit.kt`) does all the
+  geometry: sizes, bands on either phone, the offset and scale, the
+  rulers, B's gestures (`AlignGestures`, `alignAfter`), A's keys.
+  Protocol version 5: ScreenInfo carries `xdpi`/`ydpi`, and Align /
+  AlignInput / AlignAction (50-52). B's bands are drawn into its video
+  by `EncoderBridge` (a viewport), so B needs nothing new to show them;
+  A's by sizing its SurfaceView inside the view. The menu's choice
+  rows put their segments under the label when long, and the menu
+  scrolls (landscape).
+- **Agent's decisions, to confirm:**
+  - The alignment is kept **with the pair** (the host's
+    `peers/ID.conf`, `align-offset`/`align-scale`), not a Debian
+    setting: it's a measurement of that pair, it goes with an unpair,
+    only the host lays the desktop out, and `mynx screen align` reads
+    and sets it (so agents can). Re-pairing starts from the default.
+  - Default placement along the seam: **centred on each other**; the
+    offset (mm, + is down or right for B's picture) moves from there.
+    If B's picture would leave B's screen, the shared part shrinks and
+    A shows the band instead (the phones overlap less).
+  - Extend now uses the same sizes as span (B's monitor is the shared
+    height, not B's whole screen), as asked ("both modes").
+  - Align screens… sends the desktop to B first if it isn't there.
+    While aligning, B's touches move its picture (none reach X); A's
+    desktop still works. Done on either phone, Reset stays aligning,
+    Back on A cancels. Ruler lines every 2 mm, a long cyan one each cm.
+  - Keys on A while aligning: arrows along the seam 0.1 mm, + / - the
+    scale by 0.001, R reset, Enter Done, Esc Cancel.
+  - Limits: offset ±50 mm, scale 0.8-1.25, the phones always share at
+    least half the smaller extent.
+- **Not done:** B saying its screen again after it rotates (done in
+  entry 233); the fallback when the bridge doesn't start (the X server straight into
+  the encoder) has no bands (the Log says so).
+
 ### 2026-11-27 (231): Desktop mode: the ⋮ menu
 
 - **Passed on the Pixel 10** (build 46010220070), merged as PR #127.
@@ -229,6 +439,233 @@ a PR into `desktop-dev`.
   9. With the desktop stopped (it has a notice): ⋮ has only Touch
      and Log.
 
+### 2026-11-27 (230): Extended screen: pairing from touch settings
+
+- Branch `screen-pair-ui` from `screen-dev`, PR #126 into
+  `screen-dev`. Maintainer's request: pairing under Second screen in
+  settings, not terminal only, on both the host and the screen.
+- **Built:** Second screen leads with Pairing (Status, Pair this
+  phone as the host, Pair with a host) and Paired phones (each with
+  Connect / Disconnect / Unpair), then its settings as before. Host
+  page: the code big, name, addresses, live (new code after a wrong
+  try, the reason it stopped), Cancel, "Paired with …, and linked".
+  Join page: hosts found on the Wi-Fi (mDNS rounds, live), Type its
+  address, a number field for the code with Pair, success or a clear
+  error. Errors are on the page (pink), never only in a log.
+- **Decisions (agent's, to confirm):** core's `ScreenPairing` runs
+  the same `screen-*` requests as `mynx screen` through
+  `MynxRequests.call` (no second protocol path); `ScreenLink` gained
+  only `state()` and `findHosts()` (which `join` uses too). Leaving
+  the host page doesn't cancel: the group's row shows the code to go
+  back. Search: 15 rounds of 4 s, then Search again. Refusals are
+  reworded without `mynx` commands (`screenProblemText`). Reused
+  Home's rows, sections, info rows, paragraph, input page and Save
+  button, and `pixelDialog` for Unpair; new: the code row (values'
+  font, cyan, 44 sp, boxed) and pink error paragraphs (the input
+  page's error colour). Details: ARCHITECTURE "pairing and the link".
+- **Passed on both phones** (2026-11-27, merged as PR #126).
+- **Phone test (build 45961985287): everything worked**, but in the
+  pixel title font 2 and 5 were hard to tell apart in the code; the
+  code row now uses the values' monospace font (`Pixel.text`), still
+  cyan, boxed and 44 sp. The other places a code shows (Status, the
+  Pair row's detail) already used it.
+- Tests: `ScreenPairingTest` (both flows over real loopback links:
+  pairing, a wrong code, cancel, refusals, address, connect,
+  disconnect, unpair; the pages' rows; the texts), HomeSettingsTest;
+  Robolectric `ScreenPairingScreenshotTest` (`pairing-*`).
+
+### 2026-11-27 (229): The flaky `ScreenLinkTest` failures
+
+- Branch `screen-flaky` from `screen-dev`, PR into `screen-dev`. The
+  maintainer asked for it (asleep); core only, nothing for the phone.
+- **Cause 1, a lost Bye** (CI runs 45902441189, 45821641692: "after a
+  disconnect the screen comes back", the host's `lastEnd` wasn't
+  "Nord 2 ended the link"): the link's writer stopped after *any*
+  message written once the link was closed. A `close()` landing while
+  it wrote a keep-alive half-closed the socket with the Bye still
+  queued, so the host read only an end ("Nord 2 left (the connection
+  closed)"). Now it stops after writing the Bye or Unpaired. Test: a
+  seam (`beforeWrite`, tests only) disconnects just as a keep-alive
+  goes out; it failed every time with exactly that reason.
+- **Cause 2, the port still taken** (run 45810224479: "a restarted
+  host still knows its screen", "couldn't find Pixel 10"): the JDK
+  only really closes a `ServerSocket` blocked in `accept()` once that
+  thread wakes, so the restarted host's bind failed with "Address
+  already in use" (a plain Java loop on the phone: 12 times in 300),
+  it neither listened nor advertised, and the screen found
+  nothing. `closeServer()` now joins the accept thread (at most 1 s).
+  Test: 200 hosts on one port, each stopped; failed at try 129 before.
+  Also real on the phones: pairing again right after unpairing all.
+- Not changed: the 2 s timer that closes a socket after its last word
+  (`LAST_WORD_MS`) could still reset the link if the other phone took
+  longer than that to read the Bye; nothing showed it, and the reader
+  closes the socket at the other side's end anyway.
+- Evidence: the whole `ScreenLinkTest` class (21 tests) passed 30
+  runs of 30 on the phone with two cores busy (`yes`), and CI passed.
+
+### 2026-11-26 (228): Extended screen, step 3c: the desktop on B
+
+- Branch `screen-desktop` from `screen-dev`, PR #124 into `screen-dev`.
+  Core and `mynx` tested here; the app's side and the X server patch
+  only built in CI (screenshots looked at). Not tried on two phones by
+  the agent. Rebuilt from spike #118 (`docs/ARCHITECTURE.md`, "Extended
+  screen: the desktop on B").
+- **The spike's 264x943:** both monitors were halves of *A's own*
+  desktop view, not B's screen: +B split A's view in two, each half
+  rounded down to the 16 px step (8 X px at 2 phone px an X pixel). On
+  the Pixel 10 in portrait the view is 1080 x ~1886 phone px: 540 → 528
+  px → 264 X px wide, 943 high. The numbers are portrait's (in
+  landscape they'd be about 600 x 420), so it was taken in portrait or
+  before the surfaces resized. Now B's monitor is B's screen at its own
+  0.75 dp X pixel: a Nord 2 (1080 x 2400 at 480 dpi) is 536 x 1200.
+- **Built:** `screen-desktop` (`extend` default, `span`), `mynx screen
+  send desktop`, Home's Send list (Linux desktop first while the X
+  server runs, its own section), the desktop bar's **→ NAME** / **Take
+  back**; protocol version 4 (a Pointer message; merged after #123's 3); our patch's `mynx-b` placed by
+  `screen-place`, moved live, B drawn whenever it watches (A's view
+  shown or not), re-laid out after a server restart; the shared pointer
+  (touchpad crosses at the shared edge); B's touches with `desktop-touch`
+  and the same gestures; the typing bar for X on a click on B.
+- **Agent's decisions, to confirm:**
+  - B's part is B's whole screen at its own density's X pixel (the
+    same physical size as A's within the 0.75 dp rounding), not scaled
+    to A's density.
+  - The pointer is our arrow on both phones (B draws it from Pointer
+    messages: the X server draws no cursor into the second surface).
+  - Typing: a click on B (not any touch) opens A's typing bar, unless
+    A shows its own desktop view (then A's ⌨ types into the same X).
+  - Span scales B's part to A's edge (keeping B's shape), so the wide
+    monitor is a rectangle; a window can be cut by the phones' frames.
+  - A desktop that's gone for 5 s takes B's part away; a quicker
+    restart keeps it.
+  - When a program moves `mynx-b` (XFCE's display settings), the
+    server's word wins until the layout next changes.
+- **First phone try** (run 45856698516): B showed only the pointer on
+  black. The layout was right (`xrandr`), but nothing said whether the
+  encoder started or the X server drew into its surface: those errors
+  went to logcat, or nowhere. Now: the X server logs to `x11.log` what
+  it does with B's surface (`mynx: the other phone's surface: …`, which
+  EGL config draws into it, any EGL error, the first frame, and "N
+  frames drawn into the other phone's surface in 5 s"), and the
+  desktop's Log says the encoder started (or why not), its first part,
+  and every 5 s how many frames and KiB it gave. Likely causes, fixed
+  blind: the encoder's surface wants a recordable EGL config (tried
+  first now, falling back to the view's), and an idle desktop drew
+  nothing more after one frame (now a fresh frame about 10 times a
+  second while B has a surface). Also: `mynx set screen-place`
+  (by hand) now reaches the screen and the status (it only did through
+  `mynx screen place`), and unreadable settings keep the last place
+  instead of falling back to `right` (the try's layout went from above
+  to right once; the Log line "the desktop's monitors: … (extend,
+  SIDE)" now says which side was read).
+- **Second phone try** (run 45863972064): the logs said it. The encoder
+  started and its surface reached the X server (1080x2400, format 34),
+  but `eglMakeCurrent` on it failed with EGL_BAD_MATCH (0x3009) for
+  every config, the view's too; the encoder gave 0 frames. Now the X
+  server draws into an ordinary surface, a SurfaceTexture of the app's,
+  and `EncoderBridge` (the app's own EGL context, recordable config)
+  draws each frame into the encoder (grafika's pattern). XFCE's
+  "Unknown mode '264x943 @ 120.0' for output screen/mynx-b, aborting" is
+  the spike's saved layout (`~/.config/xfce4/xfconf/xfce-perchannel-xml/displays.xml`):
+  xfsettingsd gives up on applying it and leaves our layout alone, so
+  it's harmless, but deleting that file (with the desktop stopped) stops
+  the message.
+- **Third phone try** (run 45889959933, 2026-11-26/27): the bridge
+  works; **every step of the two-phone test passed but the place**:
+  `mynx screen place` didn't move `mynx-b` while the desktop was on B
+  (a `screen-desktop` change then applied it). `ScreenLink.placeChanged`
+  now fires on every change of place (`mynx screen place` on either
+  phone, `mynx set screen-place`), and the desktop's part follows. Once
+  step 6 passes, the PR is ready to merge.
+- **Two-phone test** (Pixel 10 as A, Nord 2 as B, both on this build as
+  mynx dev, paired; `mynx screen connect` on B; on A the desktop running
+  with XFCE, `mynx desktop open`):
+  1. A's desktop bar shows **→ Nord 2**; tap it. B shows the desktop
+     full screen: an empty XFCE area (its own background), no panel yet.
+     A's bar says **Take back**. `mynx screen status` on A lists
+     "Linux desktop (showing)".
+  2. In XFCE's terminal on A: `xrandr --listmonitors` shows 2 monitors,
+     the second `mynx-b` 536/…x1200/…+W+0 (W = A's width in X px);
+     `xrandr` lists mynx-b connected.
+  3. Drag a window right across A's edge: it appears on B. Maximise it
+     there: it fills B only; on A, maximise fills A only. XFCE Panel
+     Preferences → Output: mynx-b moves a panel to B.
+  4. On B (touchpad): one finger moves the pointer (B draws the arrow),
+     a tap clicks, a two-finger tap right-clicks, two fingers scroll,
+     hold then drag moves a window. Move the pointer past B's left
+     edge: it shows on A, and back. `mynx set desktop-touch direct`:
+     on B a tap clicks where the finger is, a long press right-clicks.
+  5. Tap a text field (the XFCE terminal) on B: A opens a bar
+     "Typing on Nord 2: Linux desktop"; type: it appears on B. Touch A:
+     the bar goes. With A's own desktop view on screen, tapping on B
+     opens no bar, and A's ⌨ types into the window focused (on B).
+  6. `mynx screen place left` on A (or B): `mynx-b` moves to the left
+     at once (`xrandr --listmonitors`: +0+0, A's at +536+0); the
+     pointer now crosses at A's left edge. Then `above`, `below`.
+  7. `mynx set screen-desktop span`: one monitor (`xrandr
+     --listmonitors` shows 1, as wide as both); maximise a window: it
+     spans both phones. `mynx set screen-desktop extend`: two again.
+  8. Back on B: B's Home lists "Linux desktop · from Pixel 10"; tap it:
+     the desktop shows again. Hide A's desktop view (← Terminal) and
+     move windows on B: B keeps drawing.
+  9. Take back (A's bar, or `mynx screen take desktop`): B goes back to
+     its Home, `xrandr --listmonitors` shows 1; windows that were on B
+     are on A.
+  10. Send again, then `mynx screen disconnect` on B: same as 9 on A.
+      Send again, then `mynx desktop stop` on A: within 5 s B's stream
+      ends.
+### 2026-11-26 (227): Extended screen, step 3b: terminal tabs on B as text
+
+- Branch `screen-terms` from `screen-dev`, PR into `screen-dev`. Core,
+  `mynx` and the guide tested here; the app's side only compiled in
+  CI (its Robolectric tests, `MynxTerminalsTest`, run Termux's real
+  emulator there). Not tried on two phones by the agent: "Next" 0a
+  step 4 has the test.
+- **What's there** (`docs/ARCHITECTURE.md`, "Extended screen:
+  terminals on B"): protocol version 3 (TermStart, TermState,
+  TermOutput, TermTitle, TermEnd from A; TermSize, TermInput,
+  TermAck, TermTouched from B; TakeBack takes either kind);
+  `termSnapshot` (a terminal's state as the bytes that draw it),
+  `TermPacer` (flow control), `ShownTerm` (B's epochs and sizes),
+  `Tabs.openFrom` (tabs from another phone, not numbered, not saved);
+  `mynx screen send tab [N|new]`, status lists terminals; Home's Send
+  list has New terminal and the tabs; the tab menu's Send to / Give
+  back. App: `MynxTerminals` (Java in Termux's package: the tap, B's
+  process-less session), `TermCaster`, `RemoteTerms`, `TermKeys`.
+- **Agent's decisions, to confirm:**
+  - **Bytes, not screen diffs:** B runs its own Termux emulator fed
+    A's PTY output at A's size (which is B's: A's PTY takes the size
+    B's view fits), after a full state (scrollback up to 1 MiB) on
+    sending and after each resize. Native rendering, selection and
+    scrollback on B, modes for free. A's emulator answers programs;
+    B's answers are dropped (its mouse reports and pastes go).
+  - **The tap** replaces the library's per-session main thread
+    handler with a copy that tees (reflection on a final field, at
+    each session's creation, so every tab can be sent). If Termux's
+    library is upgraded, `MynxTerminals` must be checked against it.
+  - A sent tab **leaves A's strip** (like apps leave A's screen);
+    sending the last tab opens a fresh one on A. Services' tabs stay.
+    Take back, B's ×, Give back or the link dropping bring it back
+    with its name; its shell exiting with 0 closes it, with an error
+    brings it back to A to read.
+  - **Typing:** a finger down on B over the tab sends TermTouched; A's
+    terminal view keys, soft keyboard, hardware keyboard and key bar
+    then type into that session (the key bar's touches don't take
+    typing back; any other touch on A does). A's strip shows "⌨ Nord
+    2: title" (tap: typing back), and A's keyboard opens; if A shows
+    Home or a chat instead, the typing bar from 3a does it. B draws a
+    cyan line around the tab. B's key bar (and a hardware keyboard on
+    B) type into it too; a tap there doesn't open B's soft keyboard
+    (keyboard on A, as decided).
+  - Flood control: 256 KiB unacked, then A drops output and sends a
+    fresh state once B caught up.
+  - Not carried by a state: tab stops, line-drawing charsets, the
+    saved cursor, colours programs changed (B keeps its theme).
+- **CI flake seen before this work**, not fixed: ScreenLinkTest "after
+  a disconnect the screen comes back without a code" (run
+  45821641692, `lastEnd` not "Nord 2 ended the link"); likely the
+  host's read losing the Bye to a reset under load.
+
 ### 2026-11-26 (226): Desktop mode: the Log panel can be copied
 
 - Found testing spike #118: Log set its text every second, undoing
@@ -236,6 +673,129 @@ a PR into `desktop-dev`.
   the panel keeps its place unless it was at the bottom, and Copy
   copies it all (`DesktopView.showLogs`, `DesktopLogTest`). Passed on
   the Pixel 10 (2026-11-26). Numbered 226: screen-dev has 222-225.
+
+### 2026-11-26 (225): Extended screen, step 3a: apps sent to B as video
+
+- Branch `screen-send` from `screen-dev`, PR into `screen-dev`. Core,
+  `mynx` and the guide tested here; the app's side only compiled in
+  CI (screenshots looked at). Not tried on two phones by the agent:
+  "Next" 0a step 3 has the test.
+- **What's there** (`docs/ARCHITECTURE.md`, "Extended screen: sending
+  screens"): protocol version 2 (Video with flags and time, Touch with
+  every finger, StreamStart/End, Watch, VideoAck, KeyFrame, TakeBack;
+  a version 1 phone is told to update); `ScreenShare` in core (what's
+  sent where, typing focus, the screen's streams), `VideoPacer` (flow
+  control), `streamFit`/`TouchTrack` (B's view ↔ the video's pixels),
+  `encoderSizes`; settings `screen-fps` (60) and `screen-bitrate` (8);
+  `mynx screen send [app] NAME`, `mynx screen take [ID|NAME|all]`,
+  status lists them; Home's **Send to NAME** list (Take back too) on
+  A, "… · from NAME" rows on B. App: `ScreenCaster`, `SentAppScreen`
+  (Presentation), `ScreenStreamView`, `ScreenKeysActivity`.
+- **Agent's decisions, to confirm:**
+  - Only apps (web apps and games) are sent in this step; chats need
+    the chat hub to show two chats at once, so they're next.
+  - A sent app is a **new page** on its own display, not the one that
+    was on A: A's screen for it closes (its service kept), and Take
+    back opens it again on A. Its localStorage stays (same WebView
+    profile), anything only in memory doesn't. No bridge (`mynx.js`)
+    there yet. Moving the live WebView or the activity itself to the
+    display wasn't tried in the spike.
+  - B shows a stream full screen as it arrives (when mynx is on screen
+    there). **Back on B pauses it**: the host stops the encoder (the
+    app keeps running, undrawn); B's Home lists it to show again, which
+    restarts at a key frame. Leaving the app on B pauses it too.
+  - Flow control: at most 6 frames unacked (B acks as it queues each
+    to the decoder); more, and A drops frames until the next key
+    frame, asked for once the acks drain the pipe (again after 1 s).
+  - The video is B's screen size (rounded down to what A's encoder
+    takes), at B's density; I-frames every 2 s, a still screen
+    repeats at 10 fps.
+  - Typing: a finger down on B makes that stream the one typed to (B
+    draws a cyan line); when the tap left a text field focused there,
+    A opens a typing bar (`ScreenKeysActivity`, A's keyboard), whose
+    text goes as key events. Touching A outside it, Done or Back gives
+    typing back to A. A's keyboard can't type into B's field without
+    that bar (Android's keyboard types into A's focused window).
+  - The link ending brings every sent app back to A (if Android lets
+    the app start an activity then; else it's in Home as usual).
+- **Tests:** the screen link's tests allow 10 s of silence, not 2:
+  under the full suite on the phone a link sometimes went 2 s without
+  a keep-alive and ended before the test's step (flaky "ended the
+  link" asserts, seen before this work too).
+
+### 2026-11-26 (224): Extended screen spikes: video and a second X monitor
+
+- **Video, spike #117** (`screen-spike-video`, throwaway), both
+  phones (A = Pixel 10, Android 17 / API 37; B = Nord 2, Android 13):
+  - A VirtualDisplay without MediaProjection: PRESENTATION |
+    OWN_CONTENT_ONLY, OWN_CONTENT_ONLY, PRESENTATION and 0 work;
+    PUBLIC | OWN_CONTENT_ONLY fails (InvalidDisplayException), PUBLIC |
+    PRESENTATION needs MediaProjection (SecurityException). So: a
+    private PRESENTATION | OWN_CONTENT_ONLY display.
+  - 1080x2400 at 120 fps, H.264; A's encoder took the low-latency
+    keys; 6-14 Mbit/s. A's encode 20.6 ms, the network 8-11 ms (ping
+    5.7-6.4 ms); B's decoder (c2.mtk.avc.decoder) took the
+    low-latency keys but has no FEATURE_LowLatency: decode 29-34 ms.
+    A drew → B showed: 60-75 ms (38-130); a touch on B → A drew → B
+    showed: 67 ms (51-96). Touch dots followed, text was sharp, typing
+    from A's keyboard into B's focused field worked.
+  - Default 60 fps (B's screens are ≤120 Hz; fewer frames should cut
+    the decoder's queue), fps and bitrate as settings.
+  - Bug: on Android 13, `window.insetsController` before setContentView
+    throws an NPE inside PhoneWindow (AGENTS.md "Lessons").
+- **Second X monitor, spike #118** (Pixel only): xrandr showed two
+  monitors, maximising stays in its half, an XFCE panel moved to
+  `mynx-b` by output name, −B went back to one. **To check** when the
+  desktop monitor step is built: each monitor said 264x943 px in
+  landscape, which looks too small.
+
+### 2026-11-26 (223): Extended screen: pairing and the link (step 2)
+
+- Branch `screen-core` from `screen-dev`, PR into `screen-dev`. Core,
+  `mynx` and the guide tested here; the app's side (`ScreenDevice`,
+  NsdManager; the service's wiring) only compiled in CI. Not tried on
+  two phones by the agent; the maintainer's two-phone test passed
+  (2026-11-26, Pixel 10 and Nord 2: every step of "Next" 0a's list).
+- **What's there** (`docs/ARCHITECTURE.md`, "Extended screen:
+  pairing and the link"): SPAKE2 over P-256 (RFC 9382, its test
+  vectors pass), the handshake, AES-GCM frames, the version 1
+  messages (placeholders for video, touch, terminal text), the
+  pairs in the app's own files, mDNS `_mynx-screen._tcp`, the
+  layout of both phones as one screen, `mynx screen pair | connect
+  | disconnect | unpair | place | status`, settings `screen-host`,
+  `screen-port`, `screen-place`, touch view's Settings → Second
+  screen. `ScreenLink` runs on plain JDK sockets, so two links pair,
+  reconnect and unpair on loopback in core's tests.
+- **Agent's decisions, to confirm** (the maintainer was asleep;
+  conservative picks):
+  - Six-digit codes, one try each (a new code after a wrong one),
+    three wrong ones stop the pairing, five minutes at most. SPAKE2
+    means no offline guessing, so six digits give 1 in a million
+    per try.
+  - Commands: `mynx screen pair` on A shows the code; `mynx screen
+    pair CODE [ADDRESS]` on B joins (one verb, as Bluetooth). B comes
+    back with `mynx screen connect`; nothing links again by itself
+    yet (after a drop or a restart).
+  - A listens (all interfaces, port 7391) only while a screen is
+    paired or a pairing waits (`screen-host = auto`); `off` never.
+  - Where B sits is A's setting `screen-place` (plain text, in
+    Debian); B's `mynx screen place` asks A. Alignment exists in the
+    layout model (start, centre, end) but has no setting yet.
+  - The name shown is Android's device name (Settings → About), else
+    the model.
+  - One link at a time; a second screen is refused as busy.
+  - Not constant-time P-256 (BigInteger): each scalar is used once.
+- **Lesson** (AGENTS.md): several worktrees' Gradle daemons at once
+  ran the phone out of memory and Android killed the app;
+  `~/.gradle/gradle.properties` caps them now.
+
+### 2026-11-26 (222): Extended screen planned, `screen-dev`
+
+- Plan in "Next" 0a and the roadmap. Maintainer's choices: video for
+  screens, text for terminals; typing to the screen touched last;
+  the desktop as an extended monitor first; the Nord 2 as phone B;
+  `screen-dev` from `desktop-dev` (AGENTS.md "Conventions"), which
+  CI builds after merges as it does `desktop-dev`.
 
 ### 2026-11-25 (221): Desktop mode: the desktop opens from either view
 

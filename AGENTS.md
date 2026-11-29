@@ -58,7 +58,7 @@ without a trace in the code; git history has them.
 ## Development environment
 
 The maintainer develops on a **phone**: Claude Code runs in the app's own
-Debian, on a Pixel 10 (arm64, Android 16). The terminal is about 56
+Debian, on a Pixel 10 (arm64, Android 17). The terminal is about 56
 columns wide in portrait.
 
 Consequences:
@@ -205,7 +205,8 @@ location, sensors, camera and flashlight, sound files, sound device,
 USB serial bridge, serial preload, serial port names, proot's
 mynx_serial and mynx_links extensions, raw USB, UF2, Android SDK, Bluetooth serial,
 Bluetooth LE, BLE UART ports, rotation lock, vibration, sharing,
-updates, release notes, time zone, wakelock, background services, desktop mode, web
+updates, release notes, time zone, wakelock, background services, desktop mode,
+extended screen (pairing and the link; sending screens; terminals on B), web
 apps (part 1, and part 2: the bridge), touch mode's Home, touch
 mode's Files, viewers, more viewers, chat protocol, launcher shortcut, blocked `/proc` files, battery stand-in;
 then Termux library notes and proot notes.
@@ -294,6 +295,13 @@ Bugs that took a phone round to find; keep them from coming back.
   program) left the board in download mode. Linux changes both
   lines in one request; usb-serial-for-android sets them one at a
   time, so the order matters. Raising (the helper): DTR first.
+- **On Android 13, `window.insetsController` before `setContentView`
+  throws an NPE inside PhoneWindow** (the Nord 2, spike #117): use
+  `window.decorView.windowInsetsController`.
+- **A window on a display of our own never gets the window focus**
+  (nobody touches that display), so a WebView there thinks it has none
+  and its fields take no typing: `SentAppScreen`'s WebView says it has
+  it (untested on the phone yet).
 - **`LocalSocket` creates its socket in `connect()`**: setting
   `soTimeout` first throws "socket not created" (`UeventSender`
   failed on every send that way).
@@ -323,6 +331,11 @@ Bugs that took a phone round to find; keep them from coming back.
   run in the maintainer's own Debian, so a test linking to
   `/root/pixel-hero/assets` emptied it on every run. Use
   `deleteTree()` (`WebAppsTest.kt`), which deletes links themselves.
+- **Several Gradle daemons at once run the phone out of memory**
+  (4 GB each, one per worktree), and Android kills the app, with the
+  agents in it. `~/.gradle/gradle.properties` caps them locally (1 GB,
+  Kotlin's 512 MB, 10 minutes idle); run one Gradle at a time, and not
+  beside the Python suite.
 - **The first `assembleRelease` is the first time lint-vital runs**:
   debug builds skip it, so a release can fail on something debug
   builds never showed.
@@ -481,6 +494,12 @@ on-device behaviour that can't be unit-tested gets an entry in the step's
   builds them and `desktop-dev` after a merge, like `main`. Merge
   `main` into it now and then; it goes into `main` in one PR when the
   maintainer says desktop mode is ready.
+- **`screen-dev`** (maintainer's decision, 2026-11-26): the extended
+  screen (a second phone running mynx as a screen of the first) is
+  built the same way on `screen-dev`, cut from `desktop-dev` (its
+  desktop part needs desktop mode): feature branches from it, PRs
+  into it (`--base screen-dev`). Merge `desktop-dev` into it now and
+  then.
 - **Docs before a merge** (maintainer's rule, 2026-10-20): never
   merge a branch without first updating the docs it makes stale (the
   work log's status and "Next", the roadmap, the README, this file),

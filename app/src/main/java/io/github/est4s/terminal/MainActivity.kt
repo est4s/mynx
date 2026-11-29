@@ -11,6 +11,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
@@ -71,6 +72,13 @@ import io.github.est4s.terminal.core.desktopBackLabel
 import io.github.est4s.terminal.core.desktopShortcut
 import io.github.est4s.terminal.core.HomeAction
 import io.github.est4s.terminal.core.HomeMenus
+import io.github.est4s.terminal.core.ScreenMessage
+import io.github.est4s.terminal.core.ScreenSide
+import io.github.est4s.terminal.core.ScreenDesktopMode
+import io.github.est4s.terminal.core.AlignStep
+import io.github.est4s.terminal.core.DesktopAlignKey
+import io.github.est4s.terminal.core.DesktopMenuOther
+import io.github.est4s.terminal.core.ShownStream
 import io.github.est4s.terminal.core.ServiceOp
 import io.github.est4s.terminal.core.ToolsInstaller
 import io.github.est4s.terminal.core.WebApps
@@ -170,6 +178,8 @@ class MainActivity : Activity(), FrontActivity {
     // The desktop lies over whatever screen it was opened from, which Back shows again.
     private var desktopView: DesktopView? = null
     private var desktopFromTouch = false
+    // On the screen (the other phone of the extended screen): what the host sent, over everything while shown.
+    @Volatile private var screenView: ScreenStreamView? = null
     // Ctrl+Shift+D was taken: its key up is too.
     private var desktopShortcutHeld = false
     private var appliedFont: String? = null
@@ -346,6 +356,8 @@ class MainActivity : Activity(), FrontActivity {
 
     override fun onStop() {
         root.removeCallbacks(keyBarPoll)
+        // Off screen, the host needn't send the video: Home lists it to show again.
+        hideScreenStream()
         if (desktopShown) desktopView?.hidden()
         dictation.finish()
         visible = false
@@ -397,6 +409,7 @@ class MainActivity : Activity(), FrontActivity {
     // drawer, then the app is left. The desktop backs out to the screen it was opened over.
     private fun goBack() {
         when {
+            screenShown -> hideScreenStream()
             desktopShown && desktopView?.back() == true -> Unit
             desktopShown -> hideDesktop()
             filesShown && filesView?.back() == true -> Unit
@@ -758,7 +771,11 @@ class MainActivity : Activity(), FrontActivity {
     private fun homeMenus(): HomeMenus {
         // The list first: reading it can pick up a hand edit, which changes the count.
         val services = service?.homeServices ?: emptyList()
-        return HomeMenus(WebApps(File(installer.rootfs, "root"), installer.rootfs.absolutePath, ToolsInstaller(filesDir).tools), service?.servicesActive ?: 0, services)
+        return HomeMenus(
+            WebApps(File(installer.rootfs, "root"), installer.rootfs.absolutePath, ToolsInstaller(filesDir).tools),
+            service?.servicesActive ?: 0, services, screen = service?.screenHome(),
+            pairing = service?.let { running -> runCatching { running.screenPairingShown() }.getOrNull() },
+        )
     }
 
     private fun onHomeAction(action: HomeAction) {
@@ -777,6 +794,10 @@ class MainActivity : Activity(), FrontActivity {
             }
             is HomeAction.Link -> return toastError(service.openLink(action.url))
             HomeAction.Desktop -> return showDesktop()
+            is HomeAction.ScreenShow -> {
+                service.screenShare.shown.firstOrNull { it.id == action.id }?.let { return onScreenStream(it, started = false) }
+                if (!service.showRemoteTerm(action.id)) return
+            }
             // HomeView runs these itself.
             is HomeAction.Menu, is HomeAction.Config, is HomeAction.Input, HomeAction.None -> return
         }
@@ -848,7 +869,7 @@ class MainActivity : Activity(), FrontActivity {
             isHorizontalScrollBarEnabled = false
             addView(stripRow)
         }
-        terminalKeys = TerminalKeys(terminalView)
+        terminalKeys = TerminalKeys(terminalView) { service?.screenTypingTerm }
         keyBar = KeyBarView(this, terminalKeys, font, File(installer.rootfs, KEY_BARS_DIR))
         // Before attaching: a session's emulator copies the scheme when it starts.
         applyColors()
@@ -940,10 +961,142 @@ class MainActivity : Activity(), FrontActivity {
             root.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
 
+        // A stream from the host, over even the desktop: it came from the other phone.
+        screenView?.hide()
+        screenView = ScreenStreamView(this, screenStreamHost).also {
+            root.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+
         terminalView.attachSession(session)
         terminalView.requestFocus()
         renderStrip()
         refreshKeyBar(force = true)
+    }
+
+    private val screenStreamHost = object : ScreenStreamView.Host {
+        override fun touch(touch: ScreenMessage.Touch) {
+            service?.screenShare?.touch(touch)
+        }
+
+        override fun decoded(stream: Int, pts: Long) {
+            service?.screenShare?.decoded(stream, pts)
+        }
+
+        override fun askKeyFrame(stream: Int) {
+            service?.screenShare?.askKeyFrame(stream)
+        }
+
+        override fun alignInput(input: ScreenMessage.AlignInput) {
+            service?.screenShare?.alignInput(input)
+        }
+
+        override fun alignAction(stream: Int, step: AlignStep) {
+            service?.screenShare?.alignAction(stream, step)
+        }
+    }
+
+    private val screenShown get() = screenView?.visibility == View.VISIBLE
+
+    /** The host sent [stream] ([started]) or Home asked for it: shown full screen, if the app is on screen. */
+    fun onScreenStream(stream: ShownStream, started: Boolean) {
+        onScreenLinkChanged()
+        val view = screenView ?: return
+        if (!onScreen) return
+        // A second one arriving doesn't take the place of the one being watched.
+        if (started && screenShown) return
+        val share = service?.screenShare ?: return
+        if (!share.watch(stream.id)) return
+        hideKeyboard()
+        view.show(stream)
+    }
+
+    /** The host announced [stream] again at a new size (this phone turned): the one shown starts over at it. */
+    fun onScreenStreamResized(stream: ShownStream) {
+        screenView?.resized(stream)
+        onScreenLinkChanged()
+    }
+
+    /** The host has the stream back: it goes, and Home with it. */
+    fun onScreenStreamEnded(stream: Int) {
+        if (screenView?.shown?.id == stream) hideScreenStream(tell = false)
+        onScreenLinkChanged()
+    }
+
+    /** A part of a stream's video, on the link's thread. */
+    fun screenVideo(message: ScreenMessage.Video) {
+        screenView?.video(message)
+    }
+
+    /** Typing on the host comes to the stream shown here, or no longer. */
+    fun onScreenFocus(typing: Boolean) {
+        screenView?.focus(typing)
+        markRemoteTyping()
+    }
+
+    // On the screen: a line around a tab from the host while the host's typing comes to it.
+    private fun markRemoteTyping() {
+        if (!::terminalView.isInitialized) return
+        val service = service
+        val session = terminalView.currentSession
+        val on = service != null && session != null && service.screenShare.typedTo && service.remoteTerms.isRemote(session)
+        terminalView.foreground = if (on) {
+            GradientDrawable().apply { setStroke(dp(3), Pixel.CYAN) }
+        } else {
+            null
+        }
+    }
+
+    /** The host's desktop pointer on [stream], in its pixels, or not on it. */
+    fun onScreenPointer(stream: Int, x: Float, y: Float, shown: Boolean) {
+        screenView?.pointer(stream, x, y, shown)
+    }
+
+    /** The host aligns the desktop across both phones (its ruler on [message]'s stream), or no longer. */
+    fun onScreenAlign(message: ScreenMessage.Align) {
+        screenView?.align(message)
+    }
+
+    /** The link, or what's sent over it, changed: Home's lists follow. */
+    fun onScreenLinkChanged() {
+        if (homeShown) home?.refresh()
+        if (chatHomeShown) chatHomeView?.refresh()
+    }
+
+    private fun hideScreenStream(tell: Boolean = true) {
+        val view = screenView ?: return
+        if (!screenShown) return
+        view.hide()
+        if (tell) service?.screenShare?.stopWatching()
+        val under = touchScreens().lastOrNull()
+        if (under != null) under.requestFocus() else if (::terminalView.isInitialized) terminalView.requestFocus()
+    }
+
+    // Any finger down on this phone: typing is its own again (the extended screen's host).
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && !screenShown) {
+            val service = service
+            val remote = if (::terminalView.isInitialized && terminalOnScreen) {
+                terminalView.currentSession?.takeIf { service?.remoteTerms?.isRemote(it) == true }
+            } else {
+                null
+            }
+            when {
+                remote != null -> service?.remoteTerms?.touched(remote)
+                // The key bar types where typing goes: pressing it doesn't take typing back.
+                service?.screenTypingTerm != null && onKeyBar(event) -> {}
+                else -> service?.screenHostTouched()
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun onKeyBar(event: MotionEvent): Boolean {
+        if (!::keyBar.isInitialized || keyBar.visibility != View.VISIBLE) return false
+        val at = IntArray(2)
+        keyBar.getLocationOnScreen(at)
+        val x = event.rawX.toInt()
+        val y = event.rawY.toInt()
+        return x >= at[0] && x < at[0] + keyBar.width && y >= at[1] && y < at[1] + keyBar.height
     }
 
     private val desktopHost = object : DesktopView.Host {
@@ -957,6 +1110,29 @@ class MainActivity : Activity(), FrontActivity {
         override fun touch(): DesktopTouch = loadSettings(File(installer.rootfs, SETTINGS_FILE)).settings.desktopTouch
         override fun back() = hideDesktop()
         override fun backLabel() = desktopBackLabel(desktopFromTouch)
+        override fun screen(): Pair<String, Boolean>? = service?.screenDesktop()
+        override fun screenToggle(): String? = service?.screenDesktopToggle()
+        override fun otherPhone(): DesktopMenuOther? = service?.desktopOtherPhone()
+        // Null is done: without the service, why not.
+        override fun setScreenPlace(side: ScreenSide): String? {
+            val running = service ?: return "the app isn't ready yet"
+            return running.setScreenPlace(side)
+        }
+        override fun setScreenDesktop(mode: ScreenDesktopMode): String? {
+            val running = service ?: return "the app isn't ready yet"
+            return running.setScreenDesktop(mode)
+        }
+        override fun align(): String? {
+            val running = service ?: return "the app isn't ready yet"
+            return running.desktopAlign()
+        }
+        override fun aligning(): DesktopAligning? = service?.desktopAligning()
+        override fun alignKey(key: DesktopAlignKey) {
+            service?.desktopAlignKey(key)
+        }
+        override fun alignStep(step: AlignStep) {
+            service?.desktopAlignStep(step)
+        }
         override fun stop() {
             service?.stopDesktop()
             hideDesktop()
@@ -1034,6 +1210,13 @@ class MainActivity : Activity(), FrontActivity {
     private fun renderStrip() {
         val tabs = service?.tabs ?: return
         stripRow.removeAllViews()
+        // Typing goes to the other phone's terminal: say so; a tap here takes it back.
+        screenTypingLabel?.let { label ->
+            stripRow.addView(stripText("⌨ $label", Pixel.CYAN).apply {
+                setPadding(dp(12), dp(8), dp(10), dp(8))
+                setOnClickListener { service?.screenHostTouched() }
+            })
+        }
         if (touchView) stripRow.addView(stripText("⌂", strip.accent).apply {
             setPadding(dp(14), dp(8), dp(10), dp(8))
             setOnClickListener { showChatHome() }
@@ -1108,8 +1291,13 @@ class MainActivity : Activity(), FrontActivity {
     private fun showTabMenu(tab: Tab<TerminalSession>) {
         val service = service ?: return
         val name = tab.service
-        val actions: List<Pair<String, () -> Unit>> = if (name == null) {
-            listOf("Rename" to { showRename(tab.session) }, "Run as service" to { showRunAsService(tab.session) })
+        val from = tab.from
+        val screen = service.screenPeerName
+        val actions: List<Pair<String, () -> Unit>> = if (from != null) {
+            listOf("Rename" to { showRename(tab.session) }, "Give back to $from" to { service.closeTab(tab.session) })
+        } else if (name == null) {
+            listOf("Rename" to { showRename(tab.session) }, "Run as service" to { showRunAsService(tab.session) }) +
+                (if (screen != null) listOf("Send to $screen" to { toastError(service.sendTabToScreen(tab.session)) }) else emptyList())
         } else {
             val running = service.serviceRunning(name)
             listOf(
@@ -1397,6 +1585,7 @@ class MainActivity : Activity(), FrontActivity {
         if (terminalView.currentSession !== session) terminalView.attachSession(session)
         renderStrip()
         refreshKeyBar()
+        markRemoteTyping()
     }
 
     fun onScreenUpdated(session: TerminalSession) {
@@ -1491,6 +1680,63 @@ class MainActivity : Activity(), FrontActivity {
         if (::terminalView.isInitialized) terminalView.setTerminalCursorBlinkerState(on && visible, true)
     }
 
+    /** The terminal view sized its session's emulator (first shown, resized): a tab from the host asks the host for that size. */
+    fun onEmulatorSet() {
+        setCursorBlinking(true)
+        if (!::terminalView.isInitialized) return
+        val session = terminalView.currentSession ?: return
+        val emulator = session.emulator ?: return
+        val remote = service?.remoteTerms ?: return
+        if (!remote.isRemote(session)) return
+        val columns = emulator.mColumns
+        val rows = emulator.mRows
+        remote.fitted(session, columns, rows, terminalView.width / columns.coerceAtLeast(1), terminalView.height / rows.coerceAtLeast(1))
+    }
+
+    // The extended screen's host: typing goes to a terminal on the other phone (touched there last).
+    private val termKeys by lazy { TermKeys(::takeCtrlLatch, ::takeAltLatch) }
+
+    /** A key for the terminal typed to on the other phone, if typing goes there; false: it's this phone's. */
+    fun typeToScreen(keyCode: Int, event: KeyEvent): Boolean {
+        val target = service?.screenTypingTerm ?: return false
+        return termKeys.key(target, keyCode, event)
+    }
+
+    /** A character for it, likewise (the soft keyboard's). */
+    fun typeToScreen(codePoint: Int, ctrl: Boolean, alt: Boolean): Boolean {
+        val target = service?.screenTypingTerm ?: return false
+        termKeys.codePoint(target, codePoint, ctrl, alt)
+        return true
+    }
+
+    /** Whether the terminal view is what this phone shows (not a touch mode screen, the desktop or a stream). */
+    val terminalOnScreen: Boolean
+        get() = onScreen && ::terminalView.isInitialized && !homeShown && !chatShown && !chatHomeShown && !chatHistoryShown &&
+            !filesShown && !desktopShown && !screenShown
+
+    // What the strip says while typing goes to the other phone's terminal, else null.
+    private var screenTypingLabel: String? = null
+
+    /** Typing goes to a terminal on the other phone ([label] says which), or (null) is this phone's again. */
+    fun onScreenTyping(label: String?) {
+        screenTypingLabel = label
+        if (!::terminalView.isInitialized) return
+        renderStrip()
+        if (label != null && terminalOnScreen) showKeyboard()
+    }
+
+    /** On the screen: the host sent a terminal; its tab is selected, and shows if the app is on screen. */
+    fun onRemoteTermStarted() {
+        onScreenLinkChanged()
+        if (!onScreen || !::terminalView.isInitialized || screenShown) return
+        hideDesktop()
+        hideHome()
+        hideChatHome()
+        hideFiles()
+        hideChat()
+        hideChatHistory()
+    }
+
     fun takeCtrlLatch() = ::terminalKeys.isInitialized && terminalKeys.takeCtrlLatch()
     fun takeAltLatch() = ::terminalKeys.isInitialized && terminalKeys.takeAltLatch()
 
@@ -1530,6 +1776,8 @@ class MainActivity : Activity(), FrontActivity {
     fun onTap(e: MotionEvent) {
         val url = runCatching { linkUnder(e) }.getOrNull()
         if (url == null) {
+            val session = terminalView.currentSession
+            if (session != null && service?.remoteTerms?.isRemote(session) == true) return
             showKeyboard()
             return
         }

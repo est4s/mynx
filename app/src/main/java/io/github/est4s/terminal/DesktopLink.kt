@@ -13,15 +13,24 @@ import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import android.view.Surface
 import io.github.est4s.terminal.core.DesktopClipboard
+import io.github.est4s.terminal.core.DesktopOther
+import io.github.est4s.terminal.core.DesktopPointer
+import io.github.est4s.terminal.core.DesktopScreens
 import io.github.est4s.terminal.core.DesktopSurface
+import io.github.est4s.terminal.core.PixelRect
+import io.github.est4s.terminal.core.ScreenAlignment
+import io.github.est4s.terminal.core.ScreenDesktopMode
+import io.github.est4s.terminal.core.ScreenSide
 import io.github.est4s.terminal.core.DesktopSurfaceUse
 import io.github.est4s.terminal.core.X11Events
 import io.github.est4s.terminal.core.X11Input
 import io.github.est4s.terminal.core.X11ServerEvent
 import io.github.est4s.terminal.core.X11_GET_X_CONNECTION
 import io.github.est4s.terminal.core.X11_INTERFACE
+import io.github.est4s.terminal.core.X11_SECOND_WINDOW_CHANGED
 import io.github.est4s.terminal.core.X11_START_ACTION
 import io.github.est4s.terminal.core.X11_WINDOW_CHANGED
+import io.github.est4s.terminal.core.desktopScale
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -58,6 +67,21 @@ interface DesktopScreenLink {
 
     /** Android's clipboard as text (null: none, or not readable), read while the desktop shows. */
     fun androidClipboard(text: String?)
+
+    /** The X server's one pointer, shared with the other phone's gestures (the extended screen); null: the view's own. */
+    val pointer: DesktopPointer? get() = null
+
+    /** This phone's part of the X screen, once the view gave its size; null: all of it. */
+    val hostMonitor: PixelRect? get() = null
+
+    /** The view's screen area is [width] x [height] pixels (without the soft keyboard): the layout follows. */
+    fun view(width: Int, height: Int) {}
+
+    /** Where the view's surface goes in that area (its pixels) while the other phone has a part; null: all of it. */
+    val hostSurface: PixelRect? get() = null
+
+    /** [watcher] hears the pointer move from elsewhere (the other phone), and the monitors change; null stops. */
+    fun watch(watcher: (() -> Unit)?) {}
 }
 
 /**
@@ -86,12 +110,73 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
     private val screen = DesktopSurface()
     private val use = DesktopSurfaceUse()
     private val clipboard = DesktopClipboard()
+    // The other phone's surface (an encoder's input), while the desktop is sent there.
+    private var second: Surface? = null
+    private var hostKnown = false
+    private var watcher: (() -> Unit)? = null
+
+    /** Where the desktop is on each phone (the extended screen); [other] changes it. */
+    val screens = DesktopScreens()
+
+    override val pointer = DesktopPointer().apply { listener = { pointerMoved() } }
+
+    /** The other phone's side hears the pointer and the monitors change: [DesktopCaster]. */
+    var otherWatcher: (() -> Unit)? = null
+
+    /** Called when a connection to the X server ends (it stopped). */
+    var onGone: (() -> Unit)? = null
+
+    /** A new X server can't draw into the other phone's surface an earlier one drew into: [DesktopCaster] makes a new one. */
+    var onSecondStale: (() -> Unit)? = null
+    private val secondUse = DesktopSurfaceUse()
+
+    override val hostMonitor: PixelRect? get() = if (hostKnown) screens.hostRect else null
+
+    override val hostSurface: PixelRect? get() = screens.hostSurface
+
+    // An X pixel's size here: the view's density's, at this phone's real dpi.
+    private fun viewOf(width: Int, height: Int): Boolean {
+        val metrics = context.resources.displayMetrics
+        hostKnown = true
+        return screens.view(width, height, metrics.xdpi, metrics.ydpi, desktopScale(metrics.density))
+    }
+
+    override fun view(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        if (!viewOf(width, height)) return
+        if (screens.monitors != null) {
+            note(layoutLine())
+            sendLayout()
+        }
+        monitorsChanged()
+    }
+
+    /** The pair's alignment (the extended screen) is [to]: the other phone's part moves at once. */
+    fun align(to: ScreenAlignment) {
+        if (!screens.align(to)) return
+        if (screens.monitors != null) sendLayout()
+        monitorsChanged()
+    }
+
+    private fun layoutLine(): String = screens.fit?.let {
+        "the desktop's monitors: this phone ${it.monitors.host} (its surface ${it.hostSurface} of its view), " +
+            "the other ${it.monitors.screen} (${it.monitors.mode.word}, its picture ${it.picture} of its video)"
+    } ?: "the desktop is this phone's alone"
+
+    override fun watch(watcher: (() -> Unit)?) {
+        this.watcher = watcher
+    }
+
+    private fun pointerMoved() {
+        watcher?.invoke()
+        otherWatcher?.invoke()
+    }
 
     override val connected: Boolean get() = events != null
 
     override fun log(): String = lines.joinToString("\n")
 
-    private fun note(line: String) {
+    fun note(line: String) {
         val time = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date())
         lines.addLast("$time $line")
         while (lines.size > LOG_LINES) lines.removeFirst()
@@ -149,6 +234,18 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
             send(clipboard.connected())
             note("connected to the X server")
             surface?.let { if (use.mayHandOver()) handOver(it, fresh = true) }
+            // A server from before (or restarted) knows nothing of the other phone's part, or still has it.
+            if (hostKnown) sendLayout()
+            secondUse.connected()
+            second?.let {
+                if (secondUse.mayHandOver()) {
+                    windowChanged(it, X11_SECOND_WINDOW_CHANGED)
+                    secondUse.handedOver()
+                } else {
+                    note("the other phone's surface was the old X server's: a new one")
+                    onSecondStale?.invoke()
+                }
+            }
         } catch (e: Exception) {
             disconnect()
             note("connecting to the X server failed: ${e.stackTraceToString()}")
@@ -181,6 +278,10 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
             }
             is X11ServerEvent.ClipboardTooBig -> note("X's clipboard (${event.bytes} bytes) is too big for Android's")
             X11ServerEvent.ClipboardRequest -> send(clipboard.request())
+            is X11ServerEvent.MonitorsShown -> {
+                screens.shown(event)
+                monitorsChanged()
+            }
             is X11ServerEvent.Other -> Unit
         }
     }
@@ -200,7 +301,10 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
         connection = null
         events = null
         server = null
-        if (wasConnected) listener?.invoke()
+        if (wasConnected) {
+            listener?.invoke()
+            onGone?.invoke()
+        }
     }
 
     private fun <T> call(binder: IBinder, code: Int, write: (Parcel) -> Unit, read: (Parcel) -> T): T {
@@ -219,10 +323,10 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
     }
 
     // The server waits until its renderer has let go of the old surface, so this returns after.
-    private fun windowChanged(s: Surface?) {
+    private fun windowChanged(s: Surface?, code: Int = X11_WINDOW_CHANGED) {
         val binder = server ?: return
         try {
-            call(binder, X11_WINDOW_CHANGED, { data ->
+            call(binder, code, { data ->
                 if (s != null) {
                     data.writeInt(1)
                     s.writeToParcel(data, 0)
@@ -240,6 +344,7 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
         this.width = width
         this.height = height
         this.framerate = framerate
+        // The layout follows the view's area (view()), which the surface's size comes from.
         if (!connected) return
         if (use.mayHandOver()) handOver(surface, fresh) else listener?.invoke()
     }
@@ -248,6 +353,45 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
         windowChanged(s)
         use.handedOver()
         send(screen.handover(width, height, framerate, fresh))
+    }
+
+    /**
+     * The other phone's part of the desktop ([to], null: none), on its
+     * [side], as [mode] says; laid out at once. Before this phone's view
+     * ever gave its size, its monitor is the phone's whole screen.
+     */
+    fun other(to: DesktopOther?, side: ScreenSide, mode: ScreenDesktopMode) {
+        if (!hostKnown && to != null) {
+            val metrics = context.resources.displayMetrics
+            viewOf(metrics.widthPixels, metrics.heightPixels)
+        }
+        if (!screens.other(to, side, mode)) return
+        note("${layoutLine()}, ${side.word}")
+        sendLayout()
+        monitorsChanged()
+    }
+
+    private fun sendLayout() {
+        if (connected) send(listOf(screens.event()))
+    }
+
+    // The monitors moved: the pointer is kept on them, and both phones' gestures follow.
+    private fun monitorsChanged() {
+        pointer.areas = screens.areas
+        watcher?.invoke()
+        otherWatcher?.invoke()
+    }
+
+    /** The other phone's [surface] (its encoder's input), for the X server to draw its part into; null takes it away. */
+    fun secondSurface(surface: Surface?) {
+        if (surface === second) return
+        second = surface
+        // Each surface given here is a new one (a new bridge or encoder).
+        secondUse.replaced()
+        if (!connected) return note("the other phone's surface waits for the X server")
+        windowChanged(surface, X11_SECOND_WINDOW_CHANGED)
+        if (surface != null) secondUse.handedOver()
+        note(if (surface != null) "the other phone's surface handed to the X server" else "the other phone's surface taken from the X server")
     }
 
     override val wantsNewSurface: Boolean get() = connected && !use.mayHandOver()

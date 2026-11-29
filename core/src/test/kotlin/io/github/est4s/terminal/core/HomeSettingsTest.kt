@@ -44,6 +44,7 @@ class HomeSettingsTest {
                 HomeItem("Default apps", HomeAction.Menu("settings:apps")),
                 HomeItem("Terminal", HomeAction.Menu("settings:terminal")),
                 HomeItem("Desktop", HomeAction.Menu("settings:desktop")),
+                HomeItem("Second screen", HomeAction.Menu("settings:screen")),
                 HomeItem("Phone access", HomeAction.Menu("settings:phone")),
                 HomeItem("Background", HomeAction.Menu("settings:background")),
                 HomeItem("Undo", HomeAction.Menu("undo")),
@@ -111,6 +112,31 @@ class HomeSettingsTest {
         assertEquals(listOf("View", "Theme"), look.map { it.label })
         assertEquals("Touch", look[0].detail)
         assertEquals(HomeItem("Theme", HomeAction.Menu("themes"), detail = "neon"), look[1])
+    }
+
+    @Test
+    fun `second screen has hosting, the port and where the screen sits`() {
+        settings("screen-place = left\n")
+        val screen = items("settings:screen")
+        assertEquals(listOf("Take paired screens", "Port", "Screen sits", "Frames per second", "Video Mbit/s", "Desktop there"), screen.map { it.label })
+        assertEquals(listOf("While paired", "7391", "Left", "60", "8", "A monitor of its own"), screen.map { it.detail })
+        assertEquals(listOf("While paired", "Never"), items("setting:screen-host").drop(1).map { it.label })
+        assertEquals(listOf("Left", "Right", "Above", "Below"), items("setting:screen-place").drop(1).map { it.label })
+        assertEquals(listOf("A monitor of its own", "Half of one wide screen"), items("setting:screen-desktop").drop(1).map { it.label })
+    }
+
+    @Test
+    fun `second screen leads with pairing when the app gives it`() {
+        val state = ScreenLinkState("Pixel 10", ScreenHosting.AUTO, null, null, null, null, null, emptyList())
+        val screen = HomeMenus(WebApps(home, rootfs.path, tools), facts = { facts }, pairing = ScreenPairingShown(state)).items("settings:screen")
+        assertEquals(screenPairingItems(ScreenPairingShown(state), "settings:screen"), screen.takeWhile { it.label != "Settings" })
+        assertEquals(HomeItem("Settings", HomeAction.None, kind = HomeRow.SECTION), screen.first { it.label == "Settings" })
+        assertEquals("Take paired screens", screen.dropWhile { it.label != "Settings" }[1].label)
+        assertEquals(
+            HomeMenus(WebApps(home, rootfs.path, tools), facts = { facts }, pairing = ScreenPairingShown(state)).items(SCREEN_PAIR_JOIN_MENU),
+            screenPairingItems(ScreenPairingShown(state), SCREEN_PAIR_JOIN_MENU),
+        )
+        assertEquals(HomeAction.Config("screen-pair-address", listOf("10.0.0.2:7000"), back = true), homeInputAction("screen-address", " 10.0.0.2:7000 "))
     }
 
     @Test

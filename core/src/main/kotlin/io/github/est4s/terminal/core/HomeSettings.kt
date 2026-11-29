@@ -21,6 +21,7 @@ val HOME_SETTING_GROUPS = listOf(
     ),
     HomeSettingGroup("settings:terminal", "Terminal", listOf("font-size", "font", "cursor-style", "cursor-blink", "tab-swipe")),
     HomeSettingGroup("settings:desktop", "Desktop", listOf("desktop", "desktop-touch")),
+    HomeSettingGroup("settings:screen", "Second screen", listOf("screen-host", "screen-port", "screen-place", "screen-fps", "screen-bitrate", "screen-desktop")),
     HomeSettingGroup(
         "settings:phone", "Phone access",
         listOf(
@@ -38,6 +39,12 @@ private val SETTING_LABELS = mapOf(
     "view" to "View",
     "desktop" to "Desktop",
     "desktop-touch" to "Touch",
+    "screen-host" to "Take paired screens",
+    "screen-port" to "Port",
+    "screen-place" to "Screen sits",
+    "screen-fps" to "Frames per second",
+    "screen-bitrate" to "Video Mbit/s",
+    "screen-desktop" to "Desktop there",
     "chat-mode" to "Permission mode",
     "chat-model" to "Model for new chats",
     "agent-notify" to "Notifications",
@@ -114,13 +121,18 @@ fun readSystemFacts(rootfs: File): SystemFacts {
     )
 }
 
-/** What an [HomeAction.Input]'s text does: its [target] is `set:KEY` or `report`. Nothing for blank text. */
+/** What an [HomeAction.Input]'s text does: its [target] is `set:KEY`, `report`, `screen-join:ADDRESS NAME` or `screen-address`. Nothing for blank text. */
 fun homeInputAction(target: String, text: String): HomeAction {
     val value = text.trim()
     if (value.isEmpty()) return HomeAction.None
     return when {
         target.startsWith("set:") -> HomeAction.Config("set", listOf(target.removePrefix("set:"), value), back = true)
         target == "report" -> HomeAction.Tab(runThenShell("mynx report " + shellQuote(value)))
+        // A host to pair with: its address, then its name (an address has no spaces).
+        target.startsWith("screen-join:") -> target.removePrefix("screen-join:").let { host ->
+            HomeAction.Config("screen-pair-join", listOf(value, host.substringBefore(' '), host.substringAfter(' ', host)), back = true)
+        }
+        target == "screen-address" -> HomeAction.Config("screen-pair-address", listOf(value), back = true)
         else -> HomeAction.None
     }
 }
@@ -192,6 +204,9 @@ internal class HomeSettings(
         "view" -> value.replaceFirstChar { it.uppercase() }
         "desktop" -> if (value == DesktopSession.XFCE.word) "XFCE" else "X server only"
         "desktop-touch" -> if (value == DesktopTouch.DIRECT.word) "Direct taps" else "Touchpad"
+        "screen-host" -> if (value == ScreenHosting.OFF.word) "Never" else "While paired"
+        "screen-place" -> value.replaceFirstChar { it.uppercase() }
+        "screen-desktop" -> if (value == ScreenDesktopMode.SPAN.word) "Half of one wide screen" else "A monitor of its own"
         else -> if (key.startsWith("open-") && value == OpenWith.ANDROID.word) "Another app" else value
     }
 

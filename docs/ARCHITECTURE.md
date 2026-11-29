@@ -655,6 +655,10 @@ See `docs/ROADMAP.md` "How it works". The details:
   back; hiding and showing the view wasn't enough). So the link
   doesn't hand that surface over (`wantsNewSurface`), and the view's
   `refresh()` puts in a new SurfaceView (`replaceSurfaceView()`).
+  The other phone's surface (the extended screen's bridge into its
+  encoder) follows the same rule (`secondUse`): a new server gets no
+  surface an earlier one drew into, and `DesktopCaster` starts the
+  encoder again with a new bridge (`onSecondStale`).
   **The soft keyboard pans:**
   `ScreenFrame` keeps the screen's layer at its height without the
   keyboard (`isVisible(ime())`, API 30+) and moves it up
@@ -678,9 +682,17 @@ See `docs/ROADMAP.md` "How it works". The details:
   decision, 2026-11-27: nothing needs leaving the desktop) is core's
   `DesktopMenu` (`DesktopMenu.kt`): `sections()` is the one place its
   rows are built (Touch: Touchpad | Direct; Log or Hide log; Restart
-  desktop and Shut down while something runs), in sections so a
-  later group (the extended screen's "Other phone") is one more
-  `DesktopMenuSection` with a heading; the keyboard's row
+  desktop and Shut down while something runs), in sections: the
+  extended screen's **Other phone** (work log entry 232, while a phone
+  is linked as this one's screen, `DesktopMenuState.other`) is one
+  more `DesktopMenuSection` with a heading: Screen sits (`Place`,
+  through `ScreenLink.place` as `mynx screen place`), Desktop there
+  (`ScreenDesktop`, written as `mynx set` writes it, then
+  `screenSettingsChanged()`), both choices that keep the menu open,
+  and Align screens… (below, "the desktop on B"); a choice row whose
+  label and choices pass 22 characters puts its segments under its
+  label (360 dp has no room beside), and the box scrolls
+  (landscape), keeping the keyboard's row in sight; the keyboard's row
   (`desktopMenuKey()`: arrows, Tab, Enter/Space, Esc/Back) and Shut
   down's two taps (`SHUT_DOWN_CONFIRM_MS`, 3 s; any other row, key or
   closing takes it back) are its state, and taps and keys return a
@@ -731,6 +743,300 @@ See `docs/ROADMAP.md` "How it works". The details:
   (d): the source offered from the same place as the binary; no
   written offer needed). PR builds' APKs, only artifacts, don't carry
   it: their source is the repo at that commit plus the pinned upstream.
+- **Extended screen: pairing and the link** (`core/.../Spake2.kt`,
+  `ScreenProtocol.kt`, `ScreenHandshake.kt`, `ScreenPairs.kt`,
+  `ScreenLink.kt`, `ScreenLayout.kt`; `app/.../ScreenDevice.kt`;
+  `tools/docs/screen.md`; roadmap "Extended screen", work log "Next"
+  0a, step 2; agent's design, 2026-11-26, to confirm): phone A, the
+  **host**, and phone B, the **screen**, over TCP on the LAN.
+  **Pairing:** `mynx screen pair` on A shows six digits
+  (`newPairingCode()`); `mynx screen pair CODE [ADDRESS]` on B joins.
+  The code goes through **SPAKE2** (RFC 9382, P256-SHA256-HKDF-HMAC,
+  its M and N; `Spake2`, checked against the RFC's vectors): someone
+  on the Wi-Fi learns nothing from a run to guess the code offline,
+  and gets one online guess per run. P-256's point arithmetic is ours
+  on `BigInteger` (the JDK's ECDH gives only a shared x), not
+  constant-time: each secret scalar is used once. w is HKDF of the
+  code to 320 bits, mod n. The handshake (`joinHost`/`acceptScreen`,
+  plain frames): B's Hello (version, id, name, mode, its share), A's
+  Welcome (the same, and its confirmation), B's Confirm; a Refusal
+  says why not (version, not pairing, not paired, wrong code, busy,
+  off). Ids and names are SPAKE2's identities and the version and
+  mode its AAD, so a relay changing them fails the confirmation.
+  **Each code takes one try** (any handshake that got the code and
+  didn't link): A shows a new one, and stops after
+  `MAX_WRONG_CODES` (3) or 5 minutes. **After pairing** both keep a
+  32-byte pair key (HKDF of Ke over the transcript) in
+  `filesDir/screen/peers/ID.conf` (`ScreenPairs`; never in Debian:
+  programs there mustn't read it), with the other's name, role and
+  B's last address of A; `self` is this phone's id (128 random bits).
+  Coming back (`mynx screen connect`) runs the same SPAKE2 with the
+  pair key as the password (mode `resume`), so each link gets fresh
+  keys and forward secrecy. **Frames** (`ScreenChannel`): a 4-byte
+  length, then AES-128-GCM of type + fields with the length as AAD; a
+  key per direction (HKDF of Ke, salted with the transcript's hash)
+  and the frame count as the nonce, never sent, so a replayed,
+  reordered, dropped, reflected or changed frame fails and ends the
+  link. Up to 4 MiB a frame. **Messages** (version 1,
+  `ScreenMessage`; an unknown type is skipped): ScreenInfo (px,
+  dpi, rotation), Layout (side, alignment: the host's word is final;
+  B's `place` asks), KeepAlive (after 5 s idle; a link silent for
+  15 s ends), Bye, Unpaired (the other forgets the pair too), Focus,
+  and the screens' and terminals' messages (next entries). Version 5
+  added ScreenInfo's real xdpi and ydpi (`DisplayMetrics`; trailing
+  floats, read only when there, so a version 4 message reads as 0:
+  "not said") and the Align messages; a Hello of another version is
+  refused, as before. Version 6 (work log entry 233): each phone says
+  its ScreenInfo again whenever it changes (`ScreenLink.screenChanged`,
+  from the service's `DisplayListener` on the default display and
+  `onConfigurationChanged`; debounced, `SCREEN_SETTLE_MS` 250 ms, so
+  quick turns say only the last; not said again when it's what the
+  other heard last), the host hears each new one
+  (`peerScreenChanged`), and a StreamStart of a stream already shown
+  is that stream at a new size. **The link** (`ScreenLink`, plain JDK sockets, so
+  tested on loopback): A listens on `screen-port` (all interfaces)
+  only while `screen-host = auto` and a screen is paired or a pairing
+  waits, and advertises `_mynx-screen._tcp` with TXT `v`, `id`,
+  `pairing` (`screenAd()`); B finds the pairing host over mDNS
+  (`ScreenDevice.discover`, NsdManager, resolving one at a time)
+  unless given an address, and on `connect` tries the saved address
+  first, then mDNS. One link at a time. A writer thread per link
+  sends (Android's main thread mustn't touch the network; requests
+  run there); a last Bye or Unpaired is followed by a half-close, so
+  closing doesn't reset the connection before the other reads it (the
+  writer stops after writing that message itself, not after whatever
+  it wrote once closed: work log entry 229). Closing the server waits
+  for its accept thread: the JDK only frees the port once that thread
+  wakes, so listening on it again at once could fail.
+  Requests: `screen-status|pair` (a stream: a line per code)
+  `|join|connect|disconnect|unpair|place` (`screenRequests()`).
+  **Settings:** `screen-host` (`auto`/`off`), `screen-port` (7391),
+  `screen-place` (right). **The alignment** (`ScreenAlignment`: offset
+  mm along the seam, scale) is kept with the pair, in the host's
+  `peers/ID.conf` (`align-offset`, `align-scale`, written only when not
+  the default; `ScreenPairs.align`): it depends on the pair, goes
+  when the pair goes (unpair), and only the host lays the desktop out,
+  so nothing has to agree between a Debian file and the pairs (agent's
+  choice, entry 232; `mynx screen align` reads and sets it, the
+  `screen-align` request, on the linked screen's or the only paired
+  one's; `ScreenLink.alignChanged` applies it live). **Layout** (`arrangeScreens()`): B scaled
+  to A's density, on A's side, aligned start/centre/end, both
+  starting at 0, 0: the extended X screen's two monitors (step 3).
+  **Pairing from touch settings** (`core/.../ScreenPairing.kt`;
+  maintainer's request, 2026-11-27; work log entry 230): Second
+  screen leads with the link's status, **Pair this phone as the
+  host** (`screen-pair:host`), **Pair with a host**
+  (`screen-pair:join`) and the pairs (`screen-peer:ID`: Connect,
+  Disconnect, Unpair). `ScreenPairing` (one per service) keeps the
+  pages' state (`HostPairing`, `JoinPairing`, hosts found, a typed
+  address, a connect under way) and runs the very `screen-*`
+  requests `mynx screen` sends, through `MynxRequests.call`, so
+  there's no second protocol path: the host's `screen-pair` stream
+  lines become its Waiting state, the answers Paired / Stopped. Home's
+  rows are `HomeAction.Config`s named `screen-pair-*`, which
+  `TerminalService.configRequest` hands to it; its changes post
+  `onScreenLinkChanged`, which refreshes Home. Hosts are found in
+  rounds of `ScreenLink.findHosts` (`join`'s own lookup; 15 rounds of
+  4 s, a host missed once kept a round). The link's refusals are
+  reworded without terminal commands (`screenProblemText`). Home
+  gained `HomeRow.CODE` (the code, big, in the values' font: the
+  pixel title font's 2 and 5 look alike) and `ERROR` (pink text),
+  `Config`'s `open` (a page after) and `confirm` (a `pixelDialog`
+  first), and `Input`'s `numeric` and `button`.
+  Not yet: B linking again by itself after a drop or the app's start.
+- **Extended screen: sending screens** (`core/.../ScreenShare.kt`,
+  `ScreenVideo.kt`; `app/.../ScreenCaster.kt`, `SentAppScreen.kt`,
+  `ScreenStreamView.kt`, `ScreenKeysActivity.kt`; work log entries
+  224-225, "Next" 0a step 3a; agent's design, to confirm): protocol
+  version 2. **On A** (`ScreenShare.send`, `mynx screen send app
+  NAME` or Home's **Send to NAME**, `HomeMenus`'s `screen`): the app's
+  own screen closes (`WebAppActivity.moveAway`, keeping its service)
+  and a new page of it opens in a `SentAppScreen`, a Presentation on
+  a private VirtualDisplay (PRESENTATION | OWN_CONTENT_ONLY: no
+  MediaProjection, spike #117) of B's size (rounded down to what the
+  encoder takes, `encoderSizes`) at B's density; StreamStart tells B.
+  The display has no surface until B **Watch**es: then an H.264
+  encoder (MediaCodec, low-latency keys where taken, `screen-fps`,
+  `screen-bitrate`, I-frames every 2 s, a still screen repeated at
+  10 fps) feeds on it, and stops when B stops watching. Each frame
+  goes through a `VideoPacer`: at most 6 unacked (B's VideoAck as it
+  queues each to the decoder); past that, frames are dropped until a
+  key frame, asked for (PARAMETER_KEY_REQUEST_SYNC_FRAME) once the
+  pipe drains; B's KeyFrame asks too. Touches (B's pixels mapped to
+  the video's, `TouchTrack`) become MotionEvents dispatched to the
+  Presentation's window. A finger down makes that stream the one
+  typed to (Focus to B, which draws a line); a tap that leaves a text
+  field focused there opens `ScreenKeysActivity`, a bar with A's
+  keyboard sending key events; touching A (MainActivity's
+  `dispatchTouchEvent`, or outside the bar) gives typing back. Take
+  back (`mynx screen take`, Home, B's TakeBack, the link ending)
+  closes the display and opens the app on A again. The window on our
+  own display never gets the focus, so the WebView there is told it
+  has it. No bridge (`mynx.js`) on a sent app yet. **On B**: a
+  StreamStart shows the stream at once (`ScreenStreamView` over
+  everything in MainActivity, if on screen); the decoder (its own
+  thread, MediaCodec onto a SurfaceView fitted to the view) starts at
+  a key frame. Back, or leaving the app, stops watching (the host
+  stops encoding); Home's first rows list the streams to show again.
+  **B turning** (version 6, `ScreenShare.peerScreenChanged`, entry
+  233): each sent screen gets the size the encoder takes for B's new
+  shape; if that's new, its encoder stops, the screen is resized
+  (`ScreenCasting.resize`: an app's `VirtualDisplay.resize`, the
+  desktop laid out again), a StreamStart at the new size goes, and
+  while watched the encoder starts again at it (the pacer waiting for
+  a key frame). B's `ScreenShare` turns a known stream's StreamStart
+  into `ScreenShowing.resized`, and `ScreenStreamView.resized` refits
+  and restarts its decoder (not shown anew: B's Home stays if it's
+  on). The codec config is kept by the view, not the decoder, as the
+  new encoder's may reach the old decoder before the swap. Terminals
+  need none of this: B's view asks its own size (TermSize).
+  Not yet: chats, Files and viewers sent; B's own keyboard.
+- **Extended screen: terminals on B** (`core/.../ScreenTerms.kt`,
+  `ScreenShare.kt`'s terminal half, `Tabs.openFrom`;
+  `app/.../ScreenTerminals.kt`, `TermScreens.kt`,
+  `app/src/main/java/com/termux/terminal/MynxTerminals.java`; work
+  log entry 227, "Next" 0a; agent's design, to confirm): protocol
+  version 3. A terminal tab goes to B **as text, not video**
+  (maintainer's decision), and its session stays on A. **Choice:**
+  A streams the PTY's output bytes, and B runs its own Termux
+  emulator fed the same bytes at the same size, rather than A sending
+  screen diffs: B then draws natively (its font, colours, scrollback,
+  selection, copy), and every mode programs set (cursor keys, mouse,
+  bracketed paste, the alternate screen) reaches B by itself, so
+  B's key bar encodes keys as A's would. A's emulator stays the one
+  that answers programs (B's answers to queries are dropped,
+  `screenEmulatorSends`; its mouse reports and pastes go). What bytes
+  can't give is where B starts: a **TermState** (`termSnapshot` of a
+  `TermScreen` read off A's emulator, `termScreenOf`): a reset (RIS),
+  the main buffer's lines from the oldest scrollback kept (up to
+  1 MiB) with SGR styles and wrapped lines run on, the alternate
+  screen if a program has it, then margins, DECSET modes, cursor and
+  the current style (not carried: tab stops, charsets, the saved
+  cursor, palette changes, the title, which goes as TermTitle).
+  `MynxTerminalsTest` (Robolectric, CI) checks B's emulator ends up
+  cell for cell like A's, and stays so as the same bytes follow.
+  **Size:** B's terminal view sizes its emulator (attach, rotation,
+  zoom) and asks (TermSize, with the cell's pixels); A resizes the
+  PTY (`updateSize`) and its emulator, and sends a new TermState at
+  that size. Each state starts an **epoch**; TermOutput carries it
+  and B drops output of another epoch, and output while it waits for
+  the state at a size it asked for (`ShownTerm`), since its emulator
+  is resized already. **Flow:** B acks output (TermAck, bytes of the
+  epoch); past 256 KiB unacked A drops output and, once B has caught
+  up, sends a fresh state (`TermPacer`): a flood shows as it is now,
+  not as a backlog, and A's memory stays bounded. **The tap:**
+  Termux's `TerminalSession` is final and hands its bytes only to its
+  emulator, so `MynxTerminals.tee` puts a copy of the library's main
+  thread handler (v0.118.3) into each session as `startShell` makes
+  it (reflection on the final `mMainThreadHandler`, before its
+  threads start), which gives each part to a tap first; a session it
+  failed on can't be sent. Java in `com.termux.terminal` for the
+  package-private fields. **On A** (`TermCaster`): sending takes the
+  tab off the strip (`tabs.close`, not `closeTab`: the session runs
+  on; sending the last opens a fresh one), "new" starts a shell that
+  waits for B's size; take back (or the link ending) reopens it with
+  its rename; its shell exiting ends it on B, back on A only with an
+  error code. Services' tabs aren't sent. **On B** (`RemoteTerms`): a
+  `TerminalSession` with no process (`MynxTerminals.remote`: its
+  emulator made by hand, pid `Integer.MAX_VALUE` so `write()` takes
+  input, read off its queue by a thread into TermInput; no pty fd), a
+  tab `Tabs.openFrom` ("Pixel 10: title", not numbered, not saved);
+  its × gives it back. **Typing:** a finger down on B over a tab from
+  A sends TermTouched: A's typing goes to that session (ScreenShare's
+  typing, `typingToTerm`), from the terminal view's keys
+  (`ViewClient.onKeyDown`/`onCodePoint`, `TermKeys`: Termux's
+  KeyHandler and the view's Ctrl mapping, `terminalCodePoint`) and
+  the key bar (`TerminalKeys`' `routed`), whose touches don't take
+  typing back; A's strip starts with "⌨ B: title"; A not showing
+  the terminal view, the typing bar (`ScreenKeysActivity`) does it.
+  B draws a cyan line around the tab; B's own key bar types into it,
+  and a tap doesn't open B's keyboard.
+- **Extended screen: the desktop on B** (`core/.../ScreenDesktop.kt`,
+  `DesktopGestures.kt`'s `DesktopPointer`; `app/.../DesktopCaster.kt`,
+  `ScreenEncoder.kt`, `PointerArrow.kt`, `DesktopLink.kt`; our patch;
+  work log entry 228, "Next" 0a; agent's design, to confirm). Protocol
+  version 4 (Pointer, type 49); 5 (B's real dpi, aligning: Align 50, AlignInput 51,
+  AlignAction 52; `ScreenFit.kt`, `AlignViews.kt`).
+  `ScreenTarget.Desktop` is sent like an app (`mynx screen send desktop`,
+  Home's Send list while the X server runs, the desktop's bar
+  **→ NAME** / **Take back**), but nothing is drawn on a display of
+  ours: **the X server draws B's part into a SurfaceTexture of ours,
+  which `EncoderBridge` draws into the encoder** (its own thread and EGL
+  context, a recordable config, `eglPresentationTimeANDROID`; the last
+  frame again on a key-frame request). Straight into the encoder's
+  input surface failed on the Pixel 10: the server's context gets
+  EGL_BAD_MATCH from `eglMakeCurrent` with every config; an ordinary
+  surface works, as the spike's SurfaceView did. If the bridge doesn't
+  start, the encoder's surface is handed over as before (the Log says
+  which; then the picture fills the video, no bands). **Layout**
+  (`DesktopScreens`, owned by the `DesktopLink`; `desktopFit()` in
+  `ScreenFit.kt`, entry 232; maintainer's request): from A's view's
+  area (its layer's pixels, without the keyboard; `DesktopScreenLink.view`,
+  before it ever said, the phone's whole screen), A's real dpi and its
+  X pixel (`desktopScale`), and B's screen and real dpi (ScreenInfo
+  version 5; its density bucket stands in before). **An X pixel is the
+  same physical size on both** (B's pixels an X pixel = A's × B's dpi /
+  A's dpi × the alignment's scale); **along the seam both share the
+  smaller usable extent** (A loses height to its bars), centred on each
+  other and moved by the alignment's offset (kept so they share at
+  least half the smaller); the taller shows black bands: B's in its
+  video (`EncoderBridge.picture`, a glViewport of the picture's rect,
+  the rest cleared black), A's by its SurfaceView sized and placed in
+  the layer (`hostSurface`; touches and the pointer go by its offset).
+  Across, B's part is the rest of its screen (to a mode step), its
+  picture against the edge facing A. Extend and span get the same
+  sizes, so span's halves meet exactly. B's touches map through the
+  picture (`fromStream`, bands held at its edge). **Aligning**
+  (Align screens…, `DesktopCaster.startAlign`): both phones draw a ruler
+  of the same X lines along the seam (`DesktopRuler`, every 2 mm by A's
+  dpi, a long cyan one each cm; `AlignRulerView`, drawn by the app over
+  the picture) and an `AlignPanel` (Cancel, Reset, Done); B's touches
+  become `AlignGestures` (one finger shifts, two pinch about their
+  middle), sent as AlignInput (type 51) and previewed on B's ruler at
+  once; A applies them (`alignAfter`: the line under the fingers
+  stays), lays out again and sends the ruler (Align, type 50) when it
+  changes; A's keys nudge (`desktopAlignKey`, `alignNudge`). Done (either
+  phone; AlignAction, type 52) keeps it with the pair, Reset sets the
+  default and stays, Cancel (or Back on A, or the desktop going) puts
+  back where it started. The link sends it as `X11Input.Monitors`
+  (our event 100: mode 0 alone / 1 `mynx-b` / 2 one monitor over both,
+  then both rects as width, height, x, y) after every ScreenSize and on
+  every (re)connection, so a restarted server gets it again; the server
+  answers event 101 (`MonitorsShown`) with what each surface shows,
+  which wins until the layout changes (a client like XFCE's display
+  settings may move `mynx-b`). Changes to `screen-place` (`mynx screen
+  place`, through the link's change callback) and `screen-desktop` (any
+  config reload) move it live (`DesktopCaster.relayout`), and so does
+  B turning (`DesktopCaster.resize`, from `ScreenShare.peerScreenChanged`:
+  the new ScreenInfo and video size, laid out by `desktopFit` afresh, so
+  the order of turns doesn't matter and the alignment's mm stay along
+  the seam whichever edge of B faces it; aligning goes on, its rulers
+  sent anew). **The patch**
+  (InitOutput.c): a second CRTC and output `mynx-b`, disconnected until
+  mode 1 connects it at the app's place; mode 2 makes the first output's
+  mode as big as both; `lorieConfigureNotify` keeps the layout when A's
+  view resizes; a server reset queues the layout again; `mynxMonitorRect`
+  (what each surface shows) follows the CRTCs in mode 1. The renderer
+  (renderer.cpp) draws A's rect into A's surface and B's into the second
+  surface (`mynxSecondWindowChanged`, transaction 6), and draws B's
+  **alone while A's view has no surface** (it syncs and uploads the root
+  itself then; the vblank and the render loop treat either surface as
+  one to draw). **Touch:** one `DesktopPointer` (the link's) is shared by
+  A's view's gestures and B's (`DesktopCaster`, `desktop-touch` read as a
+  gesture starts), each on its own monitor (`DesktopGestures.monitor`:
+  fingers in the monitor's X pixels); a touchpad crosses where monitors
+  meet (outside every monitor the pointer stays on the one it's on),
+  direct touch and a mouse stay on their own. B's touches go through
+  `desktopTouch()` (the video's pixels to B's part, `fromStream`). X
+  draws no cursor there, so A sends where the pointer is on B's video
+  (`ScreenShare.pointer`, once per change, while watched) and B's
+  `ScreenStreamView` draws a `PointerArrow`; A's view hides its arrow
+  while the pointer is on B. **Typing:** a finger down on B makes the
+  desktop the one typed to; a click there, while A doesn't show its own
+  desktop view, opens `ScreenKeysActivity` with a target that types into
+  X (`DesktopCaster.type/press/key`, its own `DesktopKeyboard`). **Ends:**
+  Take back, the link ending, or the X server gone for 5 s (a restart
+  sooner keeps it) remove B's part (mode 0); XFCE moves its windows back.
 - **Apps (web apps, part 1)** (`core/.../WebApps.kt`, whose KDoc is
   the contract; `app/.../WebAppActivity.kt`; `tools/lib/mynx/`'s
   `mynx app`; maintainer's decisions, 2026-11-08, work log entry 162):
@@ -1134,6 +1440,13 @@ See `docs/ROADMAP.md` "How it works". The details:
   session that's never attached never starts (restored background tabs
   start when first shown). `pid` is 0 before that and -1 after exit.
 - One `TerminalView` for all tabs: switch with `attachSession(other)`.
+- `TerminalSession`, `TerminalEmulator` and `TerminalView` are final,
+  and a session's output reaches only its emulator: what we need
+  beyond their API is in `com.termux.terminal.MynxTerminals` (our
+  Java, in their package for the package-private fields; a copy of
+  the session's main thread handler). Upgrading the library means
+  checking it against the new `TerminalSession` (entry "Extended
+  screen: terminals on B").
 - `ViewClient.onKeyDown()` sees each key before the terminal; return
   `true` to consume it.
 - The library prints `[Process completed (code N) - press Enter]` itself.

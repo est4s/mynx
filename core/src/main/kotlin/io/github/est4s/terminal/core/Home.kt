@@ -50,20 +50,63 @@ sealed interface HomeAction {
     data object None : HomeAction
     /** [op] on the background service [name]: [ServiceManager.act]. */
     data class Service(val name: String, val op: ServiceOp) : HomeAction
-    /** The `mynx` request [request] (`set`, `theme-set`, `undo`), run in the app; [back]: then one list up. */
-    data class Config(val request: String, val args: List<String>, val back: Boolean = false) : HomeAction
-    /** Asks for a line of text, starting from [value]; [homeInputAction] says what it then does. */
-    data class Input(val title: String, val value: String, val note: String?, val target: String) : HomeAction
+    /**
+     * The `mynx` request [request] (`set`, `theme-set`, `undo`), run in the app; [back]: then one list up;
+     * [open]: then the list of that name, one down. [confirm] is asked first (Unpair).
+     */
+    data class Config(
+        val request: String,
+        val args: List<String>,
+        val back: Boolean = false,
+        val open: String? = null,
+        val confirm: String? = null,
+    ) : HomeAction
+    /**
+     * Asks for a line of text, starting from [value]; [homeInputAction] says what it then does.
+     * [numeric]: digits only (a pairing code); [button]: the button's label, if not Save.
+     */
+    data class Input(
+        val title: String,
+        val value: String,
+        val note: String?,
+        val target: String,
+        val numeric: Boolean = false,
+        val button: String? = null,
+    ) : HomeAction
     /** Opens [url] in the browser. */
     data class Link(val url: String) : HomeAction
     /** Touch mode's file manager, at [folder] (a Debian path; see FileBrowser.kt). nnn is "Files (nnn)" in Terminal apps. */
     data class Files(val folder: String) : HomeAction
     /** The Linux desktop (desktop mode), over the screen it's opened from, which Back returns to. */
     data object Desktop : HomeAction
+    /** On the screen (the other phone): shows stream [id], a screen the host sent. */
+    data class ScreenShow(val id: Int) : HomeAction
 }
 
-/** How a [HomeItem] is drawn: a row to tap, a heading, a paragraph, or a label with its value. */
-enum class HomeRow { BUTTON, SECTION, TEXT, INFO }
+/** The list of what the host can send to its screen, and what's there to take back. */
+const val SCREEN_SEND_MENU = "screen-send"
+
+/**
+ * The extended screen's link, for Home: the other phone's [peer] name,
+ * this phone's [role], the screens and terminals it [sent] (on the host)
+ * and those [shown] from the host (on the screen), and the host's own
+ * terminal [tabs]' titles, in order, to send; [desktop]: the host's
+ * desktop runs and isn't sent, so it can be.
+ */
+data class ScreenHome(
+    val peer: String,
+    val role: ScreenRole,
+    val sent: List<ScreenRef>,
+    val shown: List<ScreenRef>,
+    val desktop: Boolean = false,
+    val tabs: List<String> = emptyList(),
+)
+
+/**
+ * How a [HomeItem] is drawn: a row to tap, a heading, a paragraph, a label with its value,
+ * a pairing code shown big, or a paragraph that says what went wrong.
+ */
+enum class HomeRow { BUTTON, SECTION, TEXT, INFO, CODE, ERROR }
 
 /**
  * A background service as Home lists it, from [ServiceManager.homeServices].
@@ -114,6 +157,10 @@ class HomeMenus(
     private val services: List<HomeService> = emptyList(),
     facts: () -> SystemFacts = { readSystemFacts(File(apps.rootfs)) },
     now: () -> Long = System::currentTimeMillis,
+    /** The link to another phone, while there is one. */
+    private val screen: ScreenHome? = null,
+    /** Settings' pairing (Second screen), as it is now. */
+    private val pairing: ScreenPairingShown? = null,
 ) {
     private val guestHome get() = apps.guestHome
     private val settings = HomeSettings(apps, facts, now)
@@ -135,7 +182,12 @@ class HomeMenus(
         "system" -> listOf(HomeItem("Update all", act("update")), HomeItem("System info", HomeAction.Menu("info"))) +
             if (gitHubReady()) listOf(HomeItem("GitHub setup", act("github"))) else emptyList()
         "services" -> serviceRows()
-        else -> settings.items(menu)
+        SCREEN_SEND_MENU -> screenSend()
+        "settings:screen" -> pairing?.let { shown ->
+            screenPairingItems(shown, menu).orEmpty() + HomeItem("Settings", HomeAction.None, kind = HomeRow.SECTION) +
+                settings.items(menu).orEmpty()
+        } ?: settings.items(menu).orEmpty()
+        else -> pairing?.let { screenPairingItems(it, menu) } ?: settings.items(menu)
             ?: if (menu.startsWith(SERVICE_MENU)) serviceItems(menu.removePrefix(SERVICE_MENU)) else emptyList()
     }
 
@@ -180,7 +232,41 @@ class HomeMenus(
         }
         val notice = File(apps.rootfs, UPDATE_NOTICE)
         if (notice.isFile && notice.length() > 0) items.add(0, HomeItem("Update available", act("appupdate")))
-        return items
+        return screenTop() + items
+    }
+
+    // First on Home while linked: sending (on the host), or what the host sent (on the screen).
+    private fun screenTop(): List<HomeItem> {
+        val link = screen ?: return emptyList()
+        return when (link.role) {
+            ScreenRole.HOST -> listOf(HomeItem("Send to ${link.peer}", HomeAction.Menu(SCREEN_SEND_MENU)))
+            ScreenRole.SCREEN -> link.shown.map { HomeItem(it.title, HomeAction.ScreenShow(it.id), detail = "from ${link.peer}") }
+        }
+    }
+
+    private fun screenSend(): List<HomeItem> {
+        val link = screen ?: return listOf(HomeItem("(no screen is linked)", HomeAction.None))
+        val desktop = if (link.desktop) {
+            listOf(
+                HomeItem("Send the desktop", HomeAction.None, kind = HomeRow.SECTION),
+                HomeItem("Linux desktop", HomeAction.Config("screen-send", listOf("desktop"), back = true), logo = HomeLogo.Desktop),
+            )
+        } else {
+            emptyList()
+        }
+        val apps = webApps().filter { it.action is HomeAction.App }.map { item ->
+            item.copy(action = HomeAction.Config("screen-send", listOf("app", (item.action as HomeAction.App).name), back = true))
+        }.ifEmpty { listOf(HomeItem("(no apps yet)", HomeAction.None)) }
+        fun sendTab(which: String) = HomeAction.Config("screen-send", listOf("tab", which), back = true)
+        val terminals = listOf(
+            HomeItem("Send a terminal", HomeAction.None, kind = HomeRow.SECTION),
+            HomeItem("New terminal", sendTab("new"), logo = HomeLogo.Terminal),
+        ) + link.tabs.mapIndexed { i, title -> HomeItem(title, sendTab("${i + 1}"), detail = "tab ${i + 1}", logo = HomeLogo.Terminal) }
+        val sent = if (link.sent.isEmpty()) emptyList() else {
+            listOf(HomeItem("On ${link.peer}", HomeAction.None, kind = HomeRow.SECTION)) +
+                link.sent.map { HomeItem("Take back ${it.title}", HomeAction.Config("screen-take", listOf("${it.id}"), back = true)) }
+        }
+        return sent + desktop + terminals + HomeItem("Send an app", HomeAction.None, kind = HomeRow.SECTION) + apps
     }
 
     private fun item(label: String, action: String): HomeItem? = when (action) {

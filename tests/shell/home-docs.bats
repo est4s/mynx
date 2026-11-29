@@ -431,6 +431,25 @@ setup() {
     done
 }
 
+@test "the guide explains the desktop on another phone: sending it, its monitor or the second half" {
+    for text in "mynx screen send desktop" "mynx-b" "screen-desktop" "span" "Take back" "opens the bar"; do
+        grep -qF -- "$text" "$DOCS/screen.md" || { echo "not in screen.md: $text"; false; }
+    done
+    for text in "mynx screen send desktop" "screen-desktop" "**Take back**"; do
+        grep -qF -- "$text" "$DOCS/desktop.md" || { echo "not in desktop.md: $text"; false; }
+    done
+}
+
+@test "the guide explains the desktop across two phones: its sizes, the menu's Other phone, aligning" {
+    for text in "mynx screen align" "the same size on both" "black bands" "**Align screens…**" "**Other phone**" \
+        "**Done** keeps it" "offset" "scale"; do
+        grep -qF -- "$text" "$DOCS/screen.md" || { echo "not in screen.md: $text"; false; }
+    done
+    for text in "**Other phone**" "**Screen sits: Left | Right |" "**Desktop there: Own monitor | Half of one**" "**Align screens…**"; do
+        grep -qF -- "$text" "$DOCS/desktop.md" || { echo "not in desktop.md: $text"; false; }
+    done
+}
+
 @test "the guide explains the desktop view: switching, touch, keys and its bar" {
     grep -qF 'Ctrl+Shift+D' "$CORE"
     for text in "Ctrl+Shift+D" "two-finger tap is a right click" "long press is a right click" \
@@ -438,4 +457,25 @@ setup() {
         "setxkbmap" "mynx keybar edit desktop" "Super+Up" "Log" "**Copy** copies"; do
         grep -qF -- "$text" "$DOCS/desktop.md" || { echo "not in desktop.md: $text"; false; }
     done
+}
+
+@test "the guide explains terminal tabs sent to another phone: sending, typing, taking back" {
+    grep -qF -- '`mynx screen send tab [N\|new]`' "$DOCS/screen.md"
+    grep -qF -- "## Sending a terminal tab" "$DOCS/screen.md"
+    grep -qF -- "**New terminal**" "$DOCS/screen.md"
+    grep -qF -- "touch the tab on the screen and the host's typing goes" "$DOCS/screen.md"
+    grep -qF -- "**Give back**" "$DOCS/screen.md"
+}
+
+@test "the guide explains turning either phone while screens are sent" {
+    grep -qF -- "**Turning the screen**" "$DOCS/screen.md"
+    grep -qF -- "**Turning either phone** lays the desktop out again" "$DOCS/screen.md"
+    grep -qF -- "Turning either phone lays both parts out again." "$DOCS/desktop.md"
+}
+
+@test "the guide explains pairing another phone from touch settings, on both phones" {
+    grep -qF -- "**Pairing from settings**" "$DOCS/screen.md"
+    grep -qF -- "**Pair this phone as the host**" "$DOCS/screen.md"
+    grep -qF -- "**Pair with a host**" "$DOCS/screen.md"
+    grep -qF -- "**Unpair** (asked" "$DOCS/screen.md"
 }
