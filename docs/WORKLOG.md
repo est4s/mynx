@@ -47,9 +47,10 @@ a PR into `desktop-dev`.
 6. **The ⋮ menu: passed on the phone** (entry 231, PR #127; Pixel
    10, 2026-11-27, build 46010220070: "works well"). The agent's
    decisions stand (entry 231).
-7. **Starting again by itself** (entry 234, branch
-   `desktop-restart`, PR into `desktop-dev`): built, waiting for
-   the phone test in entry 234.
+7. **Starting again by itself: passed on the phone** (entry 234,
+   PR #131; Pixel 10, 2026-11-29, build 46222536247: the script
+   17/17, the picture right after every restart). The agent's
+   decisions stand unless the maintainer says otherwise (entry 234).
 8. **Then, what's left:** a last pass over `tools/docs/desktop.md`;
    then merge `desktop-dev` into `main` (with the README, roadmap
    and this log brought up to date, and a release build checked:
@@ -104,6 +105,15 @@ a PR into `desktop-dev`.
 
 ### 2026-11-28 (234): Desktop mode: starting again by itself
 
+- **Passed on the Pixel 10** (build 46222536247, 2026-11-29, by an
+  agent in mynx dev with the script, 17/17, and the maintainer on
+  screen): ⋮ → Restart desktop and the X server killed both show the
+  new desktop at once, taps working. Giving up, Shut down and XFCE's
+  own Log Out passed on the first build and weren't repeated.
+- **Found while testing:** an agent in a touch view chat that's left
+  while idle is stopped with everything it started (`setsid nohup`
+  too); the tester ran its kills as a `mynx service`. Not looked
+  into.
 - Branch `desktop-restart` from `desktop-dev`. Numbered 234:
   screen-dev has up to 233. Core tested here (`DesktopTest`,
   `DesktopNoticeTest`), `mynx desktop status` in `tests/mynx`; the
