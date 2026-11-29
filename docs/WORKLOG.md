@@ -11,38 +11,21 @@ phone test, is `git show 22c111c:docs/WORKLOG.md` (up to 92:
 
 ## Current status
 
-- **Released:** v0.1.0 to v0.5.0 (v0.5.0 on 2026-11-23: web apps,
-  touch mode with Home, Files, Chat for Claude Code and the viewers,
-  all-files storage, app logos, `mynx install-apk` in release builds,
-  `mynx android-sdk`; PRs #58-#102), signed with the release key
-  (certificate SHA-256 `24b7fefa…2b40`). The maintainer's daily mynx
-  is the release, updated through `mynx update`. Every roadmap step
-  so far is confirmed on the phone and released, but desktop mode
-  and the extended screen: passed on the phones, going into `main`
-  (entry 236), not released yet.
+- **Released:** v0.1.0 to v0.6.0 (v0.6.0 on 2026-11-29: desktop
+  mode, another phone as an extended screen, touch view as the
+  default, touch settings regrouped; PRs #103-#134), signed with the
+  release key (certificate SHA-256 `24b7fefa…2b40`). The maintainer's
+  daily mynx is the release, updated through `mynx update`. Every
+  roadmap step so far is confirmed on the phone and released.
 - **Workflow:** trunk-based, `main` protected (PRs only). CI builds
   PRs; `scripts/deliver.sh` installs a build in mynx dev.
-  `desktop-dev` and `screen-dev` go away with entry 236's merge.
 - The code's layout and decisions: `AGENTS.md`, `docs/ARCHITECTURE.md`.
 
 ## Next
 
-### 0. Desktop mode and the extended screen into `main` (entry 236)
+### 0. Desktop mode and the extended screen: what's left
 
-Branch `desktop-into-main` from `desktop-dev`, PR into `main`
-(maintainer's decision, 2026-11-29). Done in it: the README (much had
-shipped since 2026-11-22: touch view, Chat, the desktop, the extended
-screen, Android apps), the roadmap, `AGENTS.md`'s Conventions (the
-long-lived branches retired), CI's push branches, a pass over
-`tools/docs/desktop.md` and `screen.md`.
-1. **A release build before the merge**: `assembleRelease` runs
-   lint-vital, which debug builds skip (`AGENTS.md`, "Lessons").
-   Entry 236 says how it went.
-2. Merge (its `build` check green), then delete `desktop-dev` and
-   `screen-dev` (local and remote) and update the agent memory notes.
-3. The maintainer tags the release (`docs/RELEASING.md`).
-
-Left for later (the roadmap has them): the extended screen linking
+The roadmap has them: the extended screen linking
 again by itself, the bridge on a sent app, chats, Files and viewers
 sent to B, typing with B's own keyboard; desktop mode with B in
 `extend` mode restarting (only `span` was tried, entry 235).
@@ -91,6 +74,13 @@ sent to B, typing with B's own keyboard; desktop mode with B in
 ---
 
 ## Log
+
+### 2026-11-29 (238): v0.6.0 released
+
+The maintainer asked for the release and, this once, had the agent
+tag it (`v0.6.0` on `3e66861`, the merge of #134): `release.yml` run
+46304535669 passed and published `mynx-0.6.0.apk` with the X server's
+source. `desktop-dev` and `screen-dev` were already gone.
 
 ### 2026-11-29 (237): Touch settings: a shorter top level
 
