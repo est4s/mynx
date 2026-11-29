@@ -130,6 +130,15 @@ class HomeScreenshotTest {
     }
 
     @Test
+    fun desktopSettings() = shoot(home(1080, 2400), "home-settings-desktop", "settings:desktop", "Desktop and screens")
+
+    @Test
+    fun phoneSettings() = shoot(home(1080, 2400), "home-settings-phone", "settings:phone", "Phone and devices")
+
+    @Test
+    fun system() = shoot(home(1080, 2400), "home-system", "system", "System")
+
+    @Test
     fun chatSettings() {
         write(".config/mynx/settings.conf", "view = touch\nchat-model = opus\n")
         shoot(home(1080, 2400), "home-settings-agents", "settings:agents", "AI agents")

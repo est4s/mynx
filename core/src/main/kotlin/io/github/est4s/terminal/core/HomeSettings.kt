@@ -9,8 +9,21 @@ import java.util.Locale
  * through the `mynx` requests ([HomeAction.Config]), so undo records them
  * and the app applies them as it does `mynx set`.
  */
-data class HomeSettingGroup(val menu: String, val title: String, val keys: List<String>)
+/**
+ * One list of settings: its [keys], then each of its [sections] under a heading. A group [inside]
+ * another is a row at the end of that one's list; the rest are Settings' own rows.
+ */
+data class HomeSettingGroup(
+    val menu: String,
+    val title: String,
+    val keys: List<String>,
+    val sections: List<Pair<String, List<String>>> = emptyList(),
+    val inside: String? = null,
+) {
+    val allKeys get() = keys + sections.flatMap { it.second }
+}
 
+// Settings' top level stays short (maintainer's decision, 2026-11-29): related lists go inside one another.
 val HOME_SETTING_GROUPS = listOf(
     // What both views share comes first; Terminal holds only what the terminal alone uses (maintainer, 2026-11-20).
     HomeSettingGroup("settings:appearance", "Appearance", listOf("view")),
@@ -20,19 +33,22 @@ val HOME_SETTING_GROUPS = listOf(
         listOf("open-pictures", "open-markdown", "open-code", "open-text", "open-audio", "open-video", "open-pdf", "open-html"),
     ),
     HomeSettingGroup("settings:terminal", "Terminal", listOf("font-size", "font", "cursor-style", "cursor-blink", "tab-swipe")),
-    HomeSettingGroup("settings:desktop", "Desktop", listOf("desktop", "desktop-touch")),
-    HomeSettingGroup("settings:screen", "Second screen", listOf("screen-host", "screen-port", "screen-place", "screen-fps", "screen-bitrate", "screen-desktop")),
+    HomeSettingGroup("settings:desktop", "Desktop and screens", listOf("desktop", "desktop-touch")),
     HomeSettingGroup(
-        "settings:phone", "Phone access",
+        "settings:screen", "Second screen",
+        listOf("screen-host", "screen-port", "screen-place", "screen-fps", "screen-bitrate", "screen-desktop"),
+        inside = "settings:desktop",
+    ),
+    HomeSettingGroup(
+        "settings:phone", "Phone and devices",
         listOf(
             "android-clipboard", "android-share", "android-location", "android-sensors",
             "android-camera", "android-microphone", "android-bluetooth",
         ),
+        sections = listOf("Devices and files" to listOf("sound-device", "share-folder", "serial-preload", "serial-names")),
     ),
-    HomeSettingGroup(
-        "settings:background", "Background",
-        listOf("wakelock", "sound-device", "share-folder", "update-check", "serial-preload", "serial-names", "undo-keep"),
-    ),
+    // Home's System list (Home.kt) ends with these.
+    HomeSettingGroup("system", "System", emptyList(), sections = listOf("Settings" to listOf("wakelock", "update-check", "undo-keep"))),
 )
 
 private val SETTING_LABELS = mapOf(
@@ -90,8 +106,8 @@ private val TOUCH_WELCOME = listOf(
     "The drawer" to "☰ opens it: your chats, the Linux side (apps, games, services, files, settings) and Terminal.",
     "Terminal" to "Terminal shows the tabs, each a real bash with apt and thousands of programs. " +
         "What you install stays. Back comes back here.",
-    "Settings" to "The view and the theme, the agents' defaults, the terminal's font, what programs may use on the phone, " +
-        "and what runs in the background. Every setting is also a line in ~/.config/mynx/settings.conf, " +
+    "Settings" to "The view and the theme, the agents' defaults, the terminal's font, the desktop and a second screen, " +
+        "what programs may use on the phone, and the system's own. Every setting is also a line in ~/.config/mynx/settings.conf, " +
         "which `mynx set` changes.",
 )
 
@@ -146,11 +162,8 @@ internal class HomeSettings(
 
     /** The list [menu], or null when it isn't one of these. */
     fun items(menu: String): List<HomeItem>? = when {
-        menu == "settings" -> HOME_SETTING_GROUPS.map { HomeItem(it.title, HomeAction.Menu(it.menu)) } + listOf(
-            HomeItem("Undo", HomeAction.Menu("undo")),
-            HomeItem("System", HomeAction.Menu("system")),
-            HomeItem("Help", HomeAction.Menu("help")),
-        )
+        menu == "settings" -> HOME_SETTING_GROUPS.filter { it.inside == null }.map { HomeItem(it.title, HomeAction.Menu(it.menu)) } +
+            HomeItem("Help", HomeAction.Menu("help"))
         menu == "settings:appearance" -> group(menu) + HomeItem("Theme", HomeAction.Menu("themes"), detail = currentTheme())
         menu == "settings:terminal" -> group(menu) + HomeItem("Key bars and launcher menu", menuActTab("settings"))
         menu.startsWith("settings:") -> HOME_SETTING_GROUPS.firstOrNull { it.menu == menu }?.let { group(menu) }
@@ -179,9 +192,14 @@ internal class HomeSettings(
 
     private fun values(): Map<String, String> = loadSettings(File(config, "settings.conf")).settings.values()
 
-    private fun group(menu: String): List<HomeItem> {
+    /** [menu]'s settings: its own, its sections', then the groups inside it. */
+    fun group(menu: String): List<HomeItem> {
         val values = values()
-        return HOME_SETTING_GROUPS.first { it.menu == menu }.keys.map { key -> settingItem(key, values.getValue(key)) }
+        val group = HOME_SETTING_GROUPS.first { it.menu == menu }
+        fun rows(keys: List<String>) = keys.map { key -> settingItem(key, values.getValue(key)) }
+        return rows(group.keys) +
+            group.sections.flatMap { (title, keys) -> listOf(HomeItem(title, HomeAction.None, kind = HomeRow.SECTION)) + rows(keys) } +
+            HOME_SETTING_GROUPS.filter { it.inside == menu }.map { HomeItem(it.title, HomeAction.Menu(it.menu)) }
     }
 
     private fun settingItem(key: String, value: String): HomeItem {

@@ -92,6 +92,28 @@ sent to B, typing with B's own keyboard; desktop mode with B in
 
 ## Log
 
+### 2026-11-29 (237): Touch settings: a shorter top level
+
+The maintainer found touch mode's Settings crowded (11 rows) and
+picked a regrouping, 8 rows: Appearance, AI agents, Default apps,
+Terminal, **Desktop and screens** (Desktop, Touch, then a Second
+screen row inside), **Phone and devices** (the `android-*` settings,
+then a "Devices and files" section: sound device, shared folder,
+serial), **System** (Update all, System info, GitHub setup, Undo, then
+a "Settings" section: wakelock, update check, changes kept), Help.
+Background went away. Setting keys and `settings.conf` are unchanged;
+the terminal editor (`mynx edit settings`) is still one flat list.
+`HomeSettingGroup` got `sections` and `inside`; Home's System list
+appends the `system` group. The pairing hints now name the new path.
+Screenshots added: `home-settings-desktop`, `-phone`, `home-system`.
+
+Then the desktop's ⋮ menu (maintainer's request): with a phone linked,
+its Other phone rows used to come after Shut down. Now they come first,
+and the desktop's own rows go under a "This phone" heading, so Restart
+and Shut down stay at the bottom; the keyboard starts on Screen sits.
+Unlinked, the menu is as before (one group, no heading). Both passed
+on the phone (the maintainer, 2026-11-29); merged as PR #134.
+
 ### 2026-11-29 (236): Desktop mode and the extended screen into `main`
 
 - **Maintainer's request (2026-11-29):** merge `desktop-dev` (now

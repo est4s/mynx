@@ -684,8 +684,10 @@ See `docs/ROADMAP.md` "How it works". The details:
   rows are built (Touch: Touchpad | Direct; Log or Hide log; Restart
   desktop and Shut down while something runs), in sections: the
   extended screen's **Other phone** (work log entry 232, while a phone
-  is linked as this one's screen, `DesktopMenuState.other`) is one
-  more `DesktopMenuSection` with a heading: Screen sits (`Place`,
+  is linked as this one's screen, `DesktopMenuState.other`) is a
+  `DesktopMenuSection` with a heading, first, and the desktop's rows
+  then go under This phone, so Restart and Shut down stay at the
+  bottom (maintainer, 2026-11-29): Screen sits (`Place`,
   through `ScreenLink.place` as `mynx screen place`), Desktop there
   (`ScreenDesktop`, written as `mynx set` writes it, then
   `screenSettingsChanged()`), both choices that keep the menu open,
@@ -1118,7 +1120,10 @@ See `docs/ROADMAP.md` "How it works". The details:
   thread; `ServiceHost.changed` refreshes it while it shows, and in
   touch view the strip's `● N` opens it. **Settings, System info and
   Help are touch lists** (`HomeSettings.kt`; maintainer's decision,
-  2026-11-11): each setting by group, its choices, a theme list with
+  2026-11-11): each setting by group (`HOME_SETTING_GROUPS`: a
+  group's sections, groups inside others, System's settings at the
+  end of Home's System list; eight rows at the top, maintainer's
+  decision, 2026-11-29), its choices, a theme list with
   swatches, Undo, text typed in a page of `HomeView`'s own. A change
   is a `HomeAction.Config`, the `mynx` request run in the app
   (`TerminalService.configRequest()`), so undo records it and it

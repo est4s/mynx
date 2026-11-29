@@ -229,19 +229,20 @@ class DesktopMenuTest {
     }
 
     @Test
-    fun `while a phone is linked, an Other phone section follows`() {
+    fun `while a phone is linked, an Other phone section comes first, so Shut down stays last`() {
         val sections = DesktopMenu().sections(LINKED, 0)
-        assertEquals(listOf(null, "Other phone"), sections.map { it.title })
-        val other = sections[1].items
+        assertEquals(listOf("Other phone", "This phone"), sections.map { it.title })
+        assertEquals(listOf(TOUCH, LOG, RESTART, SHUT_DOWN), sections[1].items.map { it.action })
+        val other = sections[0].items
         assertEquals(listOf(SCREEN_PLACE, SCREEN_DESKTOP, ALIGN), other.map { it.action })
         assertEquals(listOf("Screen sits", "Desktop there", "Align screens…"), other.map { it.label })
         assertEquals(listOf("Left", "Right", "Above", "Below"), other[0].choices)
         assertEquals(1, other[0].chosen)
         assertEquals(listOf("Own monitor", "Half of one"), other[1].choices)
         assertEquals(0, other[1].chosen)
-        val below = DesktopMenu().sections(LINKED.copy(other = DesktopMenuOther(ScreenSide.BELOW, ScreenDesktopMode.SPAN)), 0)[1].items
+        val below = DesktopMenu().sections(LINKED.copy(other = DesktopMenuOther(ScreenSide.BELOW, ScreenDesktopMode.SPAN)), 0)[0].items
         assertEquals(listOf(3, 1), below.take(2).map { it.chosen })
-        assertEquals(1, DesktopMenu().sections(RUNNING, 0).size)
+        assertEquals(listOf<String?>(null), DesktopMenu().sections(RUNNING, 0).map { it.title })
     }
 
     @Test
@@ -255,9 +256,8 @@ class DesktopMenuTest {
     }
 
     @Test
-    fun `the keyboard reaches the other phone's rows, after Shut down`() {
+    fun `the keyboard starts on the other phone's rows, then this phone's`() {
         val menu = DesktopMenu().apply { open(byKeyboard = true) }
-        repeat(4) { menu.key(DOWN, LINKED, 0) }
         assertEquals("Screen sits", menu.sections(LINKED, 0).flatMap { it.items }[menu.selected].label)
         assertEquals(DesktopMenuCommand.Place(ScreenSide.ABOVE), menu.key(RIGHT, LINKED, 0))
         assertEquals(DesktopMenuCommand.Place(ScreenSide.LEFT), menu.key(LEFT, LINKED, 0))
@@ -266,6 +266,9 @@ class DesktopMenuTest {
         menu.key(DOWN, LINKED, 0)
         assertEquals(DesktopMenuCommand.Align, menu.key(ENTER, LINKED, 0))
         assertFalse(menu.isOpen)
+        menu.open(byKeyboard = true)
+        repeat(3) { menu.key(DOWN, LINKED, 0) }
+        assertEquals("Touch", menu.sections(LINKED, 0).flatMap { it.items }[menu.selected].label)
     }
 
     @Test

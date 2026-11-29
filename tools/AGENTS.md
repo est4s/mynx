@@ -224,9 +224,10 @@ One `key = value` per line; `mynx settings` describes each.
   `menu.conf` and app folders (programs open in a tab), and Terminal.
   Its
   Settings are lists to tap too: Appearance (the view and the theme,
-  for both views), AI agents, Terminal, Phone access, Background, undo,
-  System info and Help (Update all, GitHub setup and the key bar and
-  menu editors still run in a tab). Terminal
+  for both views), AI agents, Default apps, Terminal, Desktop and
+  screens (the second screen inside), Phone and devices, System (undo,
+  System info, the wakelock and update check) and Help (Update all,
+  GitHub setup and the key bar and menu editors still run in a tab). Terminal
   (top right) shows the tabs, and ⌂ on the tab strip or Back comes
   back to Home. In `touch`, Home's AI agents opens an installed Claude
   Code's chat history: New chat, then its chats from every folder

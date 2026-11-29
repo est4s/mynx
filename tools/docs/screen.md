@@ -26,7 +26,7 @@ can be sent to the screen; chats can't be yet.
 
 Each takes `--json`.
 
-- **Pairing from settings** (touch mode: Settings → Second screen),
+- **Pairing from settings** (touch mode: Settings → Desktop and screens → Second screen),
   no terminal needed. On the host, **Pair this phone as the host**
   shows the code big, with the phone's name and address; it updates
   by itself (a new code after a wrong try, why it stopped) and has
