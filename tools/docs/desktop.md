@@ -152,8 +152,8 @@ the desktop's `/tmp/.mynx/desktop/session.log`.
   chords too. Ctrl+Shift+D and Ctrl+Shift+M (⋮) stay the app's;
   Back and the volume keys stay the phone's, but a keyboard's Esc
   key is Esc. ⌨ (top right) shows the soft keyboard, which types
-  characters (any language), Enter, Tab and Backspace. The pointer is the app's own
-  arrow: programs can't change its shape.
+  characters (any language), Enter, Tab and Backspace. The pointer
+  is the app's own arrow: programs can't change its shape.
 - **The key bar** is `desktop`: Esc, Tab, Ctrl, Alt, Super and the
   arrows. Ctrl, Alt and Super are sticky: tap one, then a key, a
   character on the soft keyboard, a click (Ctrl+click) or a scroll

@@ -17,114 +17,35 @@ phone test, is `git show 22c111c:docs/WORKLOG.md` (up to 92:
   `mynx android-sdk`; PRs #58-#102), signed with the release key
   (certificate SHA-256 `24b7fefa…2b40`). The maintainer's daily mynx
   is the release, updated through `mynx update`. Every roadmap step
-  so far is confirmed on the phone and released.
+  so far is confirmed on the phone and released, but desktop mode
+  and the extended screen: passed on the phones, going into `main`
+  (entry 236), not released yet.
 - **Workflow:** trunk-based, `main` protected (PRs only). CI builds
-  PRs; `scripts/deliver.sh` installs a build in mynx dev. Desktop
-  mode is built on `desktop-dev`: branch from it, PRs into it
-  (`AGENTS.md`, "Conventions").
+  PRs; `scripts/deliver.sh` installs a build in mynx dev.
+  `desktop-dev` and `screen-dev` go away with entry 236's merge.
 - The code's layout and decisions: `AGENTS.md`, `docs/ARCHITECTURE.md`.
 
 ## Next
 
-### 0a. Extended screen (on `screen-dev`)
+### 0. Desktop mode and the extended screen into `main` (entry 236)
 
-Plan (maintainer's, 2026-11-26; roadmap "Extended screen"). Phone A
-is the Pixel 10 (Android 17), phone B the OnePlus Nord 2 (Android
-13). Each step a PR into `screen-dev`, by subagents.
-1. **Spikes: done** (entry 224; PRs #117 and #118, never to be
-   merged): a screen streamed as video, and a second X monitor.
-2. **Core: passed on both phones** (entry 223, PR #119; Pixel 10
-   as A, Nord 2 as B, 2026-11-26): pairing (a wrong code, then the
-   right one), status, `place` from either phone, reconnecting
-   without a code (after A's restart too), unpairing both,
-   `screen-host off`. The defaults the agent picked stand (entry 223).
-3. **3a, apps sent to B as video: passed on both phones** (entry
-   225, PR #122; Pixel 10 as A, Nord 2 as B, 2026-11-26, with a test
-   app of touch pad, buttons, text fields, a list and a load
-   counter): send, touch (several fingers; "close enough, a bit
-   laggy"), scrolling, typing from A's keyboard, A usable meanwhile,
-   Back and show again, take back (storage survived), `mynx screen
-   send`/`take` on both, the link dropping, 30 fps / 4 Mbit/s. The
-   bridge doesn't answer on a sent app, as expected. The agent's
-   decisions stand (entry 225).
-4. **3b, terminal tabs on B as text: passed on both phones** (entry
-   227, PR #123; Pixel 10 as A, Nord 2 as B, 2026-11-26): sending a
-   tab and a new one, typing from A, htop / vim / less on B,
-   resizing, scrollback and copy on B, a flood, every way of taking
-   back, the link dropping, a shell's exit. The agent's decisions
-   stand (entry 227).
-5. **3c, the desktop on B: passed on both phones** (entry 228, PR
-   #124, protocol version 4; Pixel 10 as A, Nord 2 as B, 2026-11-27):
-   a monitor of its own and the second half (`screen-desktop = extend
-   | span`), through the SurfaceTexture bridge; every step of entry
-   228's test, the place moving live included (run 45896394265). The
-   agent's decisions stand (entry 228).
-6. **Flaky `ScreenLinkTest` on CI: fixed** (entry 229, PR into
-   `screen-dev`): two races in `ScreenLink`, each reproduced by a
-   test. Nothing to try on the phones; watch CI for more.
-7. **Pairing from touch settings: passed on both phones** (entry
-   230, PR #126; Pixel 10 as A, Nord 2 as B, 2026-11-27): the host
-   and screen pages, a wrong code, pairing, the paired phones' pages
-   ("the rest seems to be working", build 45961985287). The code's
-   2 and 5 were hard to read in the pixel font; the values' font
-   fixed it (build 45997763400), then the maintainer said merge.
-   The agent's decisions stand (entry 230).
-8. **The desktop across both phones: passed on both phones** (entry
-   232, PR #129, protocol version 5; Pixel 10 as A, Nord 2 as B,
-   2026-11-28, build 46031614799: "all seem to work well"): the ⋮
-   menu's Other phone section, the matched default sizes in both
-   modes, Align screens and `mynx screen align`, and PR #128's menu
-   with the desktop on B (Touch with the shared pointer, Shut down).
-   The agent's decisions stand (entry 232).
-9. **Turning B: passed on both phones** (entry 233, PR #130,
-   protocol version 6; Pixel 10 as A, Nord 2 as B, 2026-11-28, build
-   46082567112: "it works really well"). The agent's decisions stand
-   (entry 233).
-10. **Into `desktop-dev`, then `main`** (maintainer's decision,
-   2026-11-29): entry 235; branch `screen-into-desktop` (from
-   `screen-dev`, with `desktop-dev` merged in), PR into
-   `desktop-dev` (PR #132). **Passed on both phones** (2026-11-29,
-   build 46254199386, B in `span` mode; entry 235).
-11. **Then (left for later):** B linking again by itself (after a drop,
-   at the app's start); the bridge (`mynx.js`) on a sent app; chats (the
-   chat hub shows one chat at a time: it needs a second one shown),
-   Files and viewers sent to B; typing with B's own keyboard (into
-   apps; into terminals it works already through B's key bar and a
-   hardware keyboard).
+Branch `desktop-into-main` from `desktop-dev`, PR into `main`
+(maintainer's decision, 2026-11-29). Done in it: the README (much had
+shipped since 2026-11-22: touch view, Chat, the desktop, the extended
+screen, Android apps), the roadmap, `AGENTS.md`'s Conventions (the
+long-lived branches retired), CI's push branches, a pass over
+`tools/docs/desktop.md` and `screen.md`.
+1. **A release build before the merge**: `assembleRelease` runs
+   lint-vital, which debug builds skip (`AGENTS.md`, "Lessons").
+   Entry 236 says how it went.
+2. Merge (its `build` check green), then delete `desktop-dev` and
+   `screen-dev` (local and remote) and update the agent memory notes.
+3. The maintainer tags the release (`docs/RELEASING.md`).
 
-### 0. Desktop mode (on `desktop-dev`)
-
-Plan (maintainer's, 2026-11-24; roadmap "Desktop mode"). Each step is
-a PR into `desktop-dev`.
-1. **Spike: done** (entry 215; draft PR #108, never to be merged).
-2. **Steps 2-5 passed on the phone** (Pixel 10, 2026-11-25, entries
-   216-219): settings and `mynx desktop`, the X server built in CI,
-   the view (touchpad, keys, keyboard pan, rotation, no stale picture
-   on reopening), Debian's side (XFCE install and start, fonts,
-   sound, Firefox), the abstract socket refused, About.
-3. **Clipboard: passed on the phone** (PR #114, entry 220). Direct
-   touch as a touchscreen and the view switcher were built and rolled
-   back (maintainer's decision, 2026-11-25); they're on branch
-   `desktop-touch-clipboard-full` if wanted again.
-4. **The desktop opens from either view: passed on the phone** (PR
-   #115, entry 221).
-5. **The Log panel keeps a selection and has Copy: passed on the
-   phone** (PR #120, entry 226).
-6. **The ⋮ menu: passed on the phone** (entry 231, PR #127; Pixel
-   10, 2026-11-27, build 46010220070: "works well"). The agent's
-   decisions stand (entry 231).
-7. **Starting again by itself: passed on the phone** (entry 234,
-   PR #131; Pixel 10, 2026-11-29, build 46222536247: the script
-   17/17, the picture right after every restart). The agent's
-   decisions stand unless the maintainer says otherwise (entry 234).
-8. **Then, what's left:** the extended screen comes in first
-   ("Next" 0a step 10); a last pass over `tools/docs/desktop.md`
-   (and `tools/docs/screen.md`'s desktop parts); then merge
-   `desktop-dev` into `main` (with the README, roadmap
-   and this log brought up to date, and a release build checked:
-   `assembleRelease` runs lint-vital, which debug builds skip). An
-   external display isn't wanted for now (maintainer's decision,
-   2026-11-28).
+Left for later (the roadmap has them): the extended screen linking
+again by itself, the bridge on a sent app, chats, Files and viewers
+sent to B, typing with B's own keyboard; desktop mode with B in
+`extend` mode restarting (only `span` was tried, entry 235).
 
 ### 1. Development boards: what's left (the maintainer picks)
 
@@ -170,6 +91,26 @@ a PR into `desktop-dev`.
 ---
 
 ## Log
+
+### 2026-11-29 (236): Desktop mode and the extended screen into `main`
+
+- **Maintainer's request (2026-11-29):** merge `desktop-dev` (now
+  with the extended screen, PR #132) into `main`, and first bring the
+  README up to date: much had shipped since it last changed
+  (2026-11-22).
+- Branch `desktop-into-main` from `desktop-dev`, PR into `main`.
+- **README:** the touch view (Home, Files, settings), Chat with Claude
+  Code, the Linux desktop, another phone as a screen, building Android
+  apps; the guide's place (`/opt/mynx/AGENTS.md`); the status line
+  (it said "not released yet"); Getting started and Good to know for
+  the desktop and the second phone. No new screenshots: the touch
+  pictures in `docs/images/touch` are design drafts, not the app.
+- **Roadmap:** desktop mode and the extended screen under Done; only
+  what's left stays planned. **`AGENTS.md`:** the `desktop-dev` and
+  `screen-dev` conventions replaced by a note on long-lived branches.
+  **CI:** pushes build only `main` again.
+- **Release build:** a temporary `assembleRelease` (unsigned) beside
+  CI's debug build, taken out again before the merge.
 
 ### 2026-11-29 (235): The extended screen into `desktop-dev`
 

@@ -13,9 +13,11 @@ sensors, microphone, speaker and flashlight.
   read and copy, and every setting is a text file. Change anything, or
   ask an agent to.
 - **Debian Linux built in.** No root, no Termux, no setup scripts:
-  install it, open it, and you're at a Debian shell.
+  install it, open it, and you're at a Debian shell, or in a touch
+  view of lists to tap, or on a Linux desktop.
 
-> **Status:** in development, not released yet.
+> **Status:** early and changing fast; releases are on
+> [GitHub](../../releases).
 
 <table>
   <tr>
@@ -34,6 +36,28 @@ sensors, microphone, speaker and flashlight.
 
 ## What you get
 
+- **Two ways in:** the **terminal view**, keyboard first, with a
+  launcher menu; or the **touch view** (`mynx set view touch`, or the
+  menu's Settings → Touch view): Home with your apps, games, agents
+  and settings as lists to tap, a file manager to tap (copy, move,
+  rename, share, open a terminal or a chat in a folder), and settings
+  pages, with the terminal a tap away.
+- **Chat with Claude Code** in the touch view: your chats from every
+  folder, messages, tool cards and Allow/Deny, several working at
+  once, and a card for what it makes (an app to open, a picture, a
+  PDF, a page) with Open, View and Share. A chat moves to a
+  terminal tab when you'd rather type (`claude --resume`).
+- **A Linux desktop:** XFCE and Debian's graphical programs (Firefox
+  too) on the phone, through an X server built into the app.
+  `mynx desktop install` installs XFCE; then it opens from the menu
+  or Home. A finger is a touchpad (or taps directly), the clipboard
+  is shared both ways, sound works, and the ⋮ menu restarts or shuts
+  it down without leaving it. If it stops by itself, it starts again.
+- **Another phone as a screen:** pair a second phone running mynx
+  over Wi-Fi with a code (the link is encrypted), and send it an
+  app, a terminal tab or part of the desktop: its own monitor, or
+  half of one wide screen across both phones. Everything runs on the
+  first phone; the second shows it and sends its touches back.
 - **Apps in HTML and JavaScript:** a folder in `~/apps` with an
   `index.html` opens on a screen of its own, with no build and no
   install, and reloads by itself when its files change. It sees only
@@ -43,6 +67,9 @@ sensors, microphone, speaker and flashlight.
   Bluetooth LE and serial ports, each private one asked once per app.
   Apps can go full screen and get their own home screen shortcut. Try
   the `sketch` and `gadgets` examples, or ask an agent to make one.
+- **Android apps, built on the phone:** `mynx android-sdk install`
+  sets up what an agent needs to build an APK in Debian, and `mynx
+  install-apk` opens Android's installer for it.
 - **Example terminal apps to start from:** a compass, a spirit level, a
   flashlight, a sound spectrum, a sound meter, a guitar tuner and a
   metronome, each a short Python program that uses the phone. Run
@@ -50,9 +77,10 @@ sensors, microphone, speaker and flashlight.
   own: it shows up in the menu under Apps → Terminal apps, and can
   have its own key bar.
 - **Built for AI agents:** one-tap install of Claude Code, Codex or
-  Gemini CLI (official installers, your own account), a guide in
-  `~/AGENTS.md` so they can change your setup for you, and a phone
-  notification when they finish or need you.
+  Gemini CLI (official installers, your own account), a guide that
+  ships with the app (`/opt/mynx/AGENTS.md`, pointed to from
+  `~/AGENTS.md`) so they can change your setup and use the phone for
+  you, and a phone notification when they finish or need you.
 - **The phone from the shell:** notifications, clipboard, share,
   camera and flashlight, location, sensors, battery, vibration
   (effects and patterns), and sound, so Linux programs play through
@@ -114,7 +142,11 @@ new; `mynx notes` has the notes of every release.
 ## Getting started
 
 - The **menu** opens first: apps, games, AI agents, settings. `menu`
-  brings it back from the shell.
+  brings it back from the shell. Prefer tapping? Settings → Touch
+  view.
+- **Linux desktop** in the menu (or Home) offers to install XFCE the
+  first time, then opens it. Back returns to where you were; it keeps
+  running until you shut it down.
 - **AI agents** in the menu installs and starts Claude Code, Codex or
   Gemini CLI; sign in with your own account. How well each works
   here:
@@ -131,6 +163,11 @@ new; `mynx notes` has the notes of every release.
 
 - Debian runs through `proot`, not a virtual machine: no `systemd`,
   Docker or kernel modules, and heavy builds are slower than on a PC.
+- Android 12 and later kill big builds (a parallel compile):
+  `/opt/mynx/AGENTS.md` ("How it runs") says how to turn that limit
+  off.
+- Another phone as a screen needs both phones on the same Wi-Fi (or
+  one's hotspot), and mynx on both.
 - Long jobs in a tab can pause while the screen is off. Background
   services keep the CPU awake by themselves (`wakelock = auto`, the
   default); `mynx set wakelock on` does it whenever the app runs, at

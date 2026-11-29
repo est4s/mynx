@@ -487,19 +487,13 @@ on-device behaviour that can't be unit-tested gets an entry in the step's
   PR's branch when it's merged (the repo's auto-delete setting, on
   since 2026-10-13, maintainer's decision); delete the local branch
   yourself.
-- **`desktop-dev`** (maintainer's decision, 2026-11-24): desktop
-  mode is built on a longer-lived branch, `desktop-dev`, cut from
-  `main`. Its feature branches are cut from `desktop-dev` and their
-  PRs go into it (`gh pr create --base desktop-dev`), not `main`; CI
-  builds them and `desktop-dev` after a merge, like `main`. Merge
-  `main` into it now and then; it goes into `main` in one PR when the
-  maintainer says desktop mode is ready.
-- **`screen-dev`** (maintainer's decision, 2026-11-26): the extended
-  screen (a second phone running mynx as a screen of the first) is
-  built the same way on `screen-dev`, cut from `desktop-dev` (its
-  desktop part needs desktop mode): feature branches from it, PRs
-  into it (`--base screen-dev`). Merge `desktop-dev` into it now and
-  then.
+- **Long-lived branches** for big features: desktop mode was built on
+  `desktop-dev` (2026-11-24) and the extended screen on `screen-dev`,
+  cut from it (2026-11-26), feature branches and PRs into them; both
+  went into `main` together (maintainer's decision, 2026-11-29) and
+  were deleted. Do the same for the next big feature when the
+  maintainer asks: its feature branches cut from it, PRs with
+  `--base` it, `main` merged in now and then.
 - **Docs before a merge** (maintainer's rule, 2026-10-20): never
   merge a branch without first updating the docs it makes stale (the
   work log's status and "Next", the roadmap, the README, this file),

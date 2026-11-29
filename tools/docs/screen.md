@@ -123,7 +123,9 @@ Each takes `--json`.
   or the desktop's bar: **→ NAME** (top, beside ⌨). This phone keeps its
   own part; the screen shows its part full screen. **Take back** (the
   same button), `mynx screen take desktop`, the link ending or the
-  desktop stopping take the screen's part away again.
+  desktop stopping take the screen's part away again. A restart of the
+  desktop (⋮ → Restart desktop, or by itself after a crash) keeps
+  it: the new X server is laid out for both phones again.
 - **Sizes:** an X pixel is the same size on both phones, as each
   phone's own dpi says, so a window keeps its size as it moves
   across. Along the shared edge both get the shorter of the two

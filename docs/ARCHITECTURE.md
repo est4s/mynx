@@ -533,7 +533,7 @@ See `docs/ROADMAP.md` "How it works". The details:
   the blinker always asks the shown one.
 - **Desktop mode** (`core/.../Desktop.kt`, `app/.../DesktopProcesses.kt`,
   `tools/docs/desktop.md`; roadmap "Desktop mode", work log "Next" 0;
-  being built on `desktop-dev`): Termux:X11's X server, a separate GPL
+  built on `desktop-dev`): Termux:X11's X server, a separate GPL
   program (`libXlorie.so` and the asset `x11/termux-x11.jar`, from
   `scripts/build-x11.sh`, step 3), run by the service outside proot
   through `app_process` (`x11Launch()`: `TMPDIR` is Debian's `/tmp`, so

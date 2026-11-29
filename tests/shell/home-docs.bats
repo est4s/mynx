@@ -431,6 +431,13 @@ setup() {
     done
 }
 
+@test "the guide explains the desktop starting again by itself, on both phones" {
+    for text in "If it stops by itself" "restarting" "gaveUp" "4 times in a row"; do
+        grep -qF -- "$text" "$DOCS/desktop.md" || { echo "not in desktop.md: $text"; false; }
+    done
+    grep -qF "A restart of the" "$DOCS/screen.md" || { echo "screen.md doesn't say a restart keeps the screen's part"; false; }
+}
+
 @test "the guide explains the desktop on another phone: sending it, its monitor or the second half" {
     for text in "mynx screen send desktop" "mynx-b" "screen-desktop" "span" "Take back" "opens the bar"; do
         grep -qF -- "$text" "$DOCS/screen.md" || { echo "not in screen.md: $text"; false; }
