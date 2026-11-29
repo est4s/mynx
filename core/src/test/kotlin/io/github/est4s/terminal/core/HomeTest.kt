@@ -145,10 +145,10 @@ class HomeTest {
     fun `GitHub setup is offered after AI agents until it is done, then in System`() {
         userMenu("Agents = agents\nFiles = files\n")
         assertEquals(listOf("Agents", "Set up GitHub", "Files"), labels("main"))
-        assertEquals(listOf("Update all", "System info"), labels("system"))
+        assertEquals(listOf("Update all", "System info", "Undo"), labels("system").take(3))
         gitHubReady()
         assertEquals(listOf("Agents", "Files"), labels("main"))
-        assertEquals(HomeItem("GitHub setup", act("github")), menus().items("system").last())
+        assertEquals(HomeItem("GitHub setup", act("github")), menus().items("system")[2])
     }
 
     @Test

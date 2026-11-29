@@ -43,11 +43,8 @@ class HomeSettingsTest {
                 HomeItem("AI agents", HomeAction.Menu("settings:agents")),
                 HomeItem("Default apps", HomeAction.Menu("settings:apps")),
                 HomeItem("Terminal", HomeAction.Menu("settings:terminal")),
-                HomeItem("Desktop", HomeAction.Menu("settings:desktop")),
-                HomeItem("Second screen", HomeAction.Menu("settings:screen")),
-                HomeItem("Phone access", HomeAction.Menu("settings:phone")),
-                HomeItem("Background", HomeAction.Menu("settings:background")),
-                HomeItem("Undo", HomeAction.Menu("undo")),
+                HomeItem("Desktop and screens", HomeAction.Menu("settings:desktop")),
+                HomeItem("Phone and devices", HomeAction.Menu("settings:phone")),
                 HomeItem("System", HomeAction.Menu("system")),
                 HomeItem("Help", HomeAction.Menu("help")),
             ),
@@ -57,7 +54,7 @@ class HomeSettingsTest {
 
     @Test
     fun `every setting is in exactly one list`() {
-        val listed = HOME_SETTING_GROUPS.flatMap { it.keys }
+        val listed = HOME_SETTING_GROUPS.flatMap { it.allKeys }
         assertEquals(SETTINGS.map { it.key }.sorted(), listed.sorted())
         assertEquals(listed.size, listed.toSet().size)
     }
@@ -143,8 +140,9 @@ class HomeSettingsTest {
     fun `desktop has the session and how touch works, with their choices named`() {
         settings("desktop = none\n")
         val desktop = items("settings:desktop")
-        assertEquals(listOf("Desktop", "Touch"), desktop.map { it.label })
-        assertEquals(listOf("X server only", "Touchpad"), desktop.map { it.detail })
+        assertEquals(listOf("Desktop", "Touch", "Second screen"), desktop.map { it.label })
+        assertEquals(listOf("X server only", "Touchpad"), desktop.take(2).map { it.detail })
+        assertEquals(HomeItem("Second screen", HomeAction.Menu("settings:screen")), desktop[2])
         assertEquals(listOf("XFCE", "X server only"), items("setting:desktop").drop(1).map { it.label })
         assertEquals(listOf("Touchpad", "Direct taps"), items("setting:desktop-touch").drop(1).map { it.label })
     }
@@ -223,6 +221,32 @@ class HomeSettingsTest {
     @Test
     fun `system keeps its programs in tabs and shows its info itself`() {
         assertEquals(listOf(HomeItem("Update all", act("update")), HomeItem("System info", HomeAction.Menu("info"))), items("system").take(2))
+    }
+
+    @Test
+    fun `system has undo, then the settings for the app itself`() {
+        settings("wakelock = off\n")
+        val system = items("system")
+        assertEquals(
+            listOf("Update all", "System info", "Undo", "Settings", "Keep the CPU awake", "Check for updates", "Changes kept"),
+            system.map { it.label },
+        )
+        assertEquals(HomeItem("Undo", HomeAction.Menu("undo")), system[2])
+        assertEquals(HomeItem("Settings", HomeAction.None, kind = HomeRow.SECTION), system[3])
+        assertEquals("off", system[4].detail)
+    }
+
+    @Test
+    fun `phone and devices has what programs may use, then sound, files and serial`() {
+        val phone = items("settings:phone")
+        assertEquals(
+            listOf(
+                "Clipboard", "Share sheet", "Location", "Sensors", "Camera", "Microphone", "Bluetooth",
+                "Devices and files", "Sound device", "Shared files folder", "Serial library", "Serial port names",
+            ),
+            phone.map { it.label },
+        )
+        assertEquals(HomeItem("Devices and files", HomeAction.None, kind = HomeRow.SECTION), phone[7])
     }
 
     @Test

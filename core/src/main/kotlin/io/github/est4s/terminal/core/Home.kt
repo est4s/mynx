@@ -180,7 +180,8 @@ class HomeMenus(
             }
         }
         "system" -> listOf(HomeItem("Update all", act("update")), HomeItem("System info", HomeAction.Menu("info"))) +
-            if (gitHubReady()) listOf(HomeItem("GitHub setup", act("github"))) else emptyList()
+            (if (gitHubReady()) listOf(HomeItem("GitHub setup", act("github"))) else emptyList()) +
+            HomeItem("Undo", HomeAction.Menu("undo")) + settings.group("system")
         "services" -> serviceRows()
         SCREEN_SEND_MENU -> screenSend()
         "settings:screen" -> pairing?.let { shown ->

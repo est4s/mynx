@@ -60,7 +60,7 @@ data class ScreenPairingShown(
 )
 
 /**
- * Touch mode's pairing (Settings → Second screen; maintainer's request,
+ * Touch mode's pairing (Settings → Desktop and screens → Second screen; maintainer's request,
  * 2026-11-27: pairing without the terminal, on both phones). It runs the
  * same `screen-*` requests `mynx screen` sends, through [call] (the app's
  * [MynxRequests.call]), so the protocol is the link's alone; this keeps
@@ -329,7 +329,7 @@ private fun hostItems(host: HostPairing): List<HomeItem> = when (host) {
     )
     HostPairing.Starting -> listOf(text("Starting…"))
     is HostPairing.Waiting -> listOfNotNull(
-        text("On the other phone: Settings → Second screen → Pair with a host, pick ${host.name}, then type this code."),
+        text("On the other phone: Settings → Desktop and screens → Second screen → Pair with a host, pick ${host.name}, then type this code."),
         HomeItem(host.code, HomeAction.None, kind = HomeRow.CODE),
         if (host.wrong > 0) error("Wrong code (${host.wrong} of $MAX_WRONG_CODES): this is a new one.") else null,
         info("This phone", host.name),
@@ -377,7 +377,7 @@ private fun joinItems(shown: ScreenPairingShown): List<HomeItem> {
         else -> null
     }
     return failed + listOfNotNull(
-        text("On the host: Settings → Second screen → Pair this phone as the host. Then pick it here and type the code it shows."),
+        text("On the host: Settings → Desktop and screens → Second screen → Pair this phone as the host. Then pick it here and type the code it shows."),
         section("Pairing on this Wi-Fi"),
     ) + found + listOfNotNull(
         looking,
@@ -407,7 +407,7 @@ private fun peerItems(shown: ScreenPairingShown, id: String): List<HomeItem> {
         when {
             linked -> row("Disconnect", pairAction("screen-pair-disconnect"))
             pair.role == ScreenRole.HOST && !connecting -> row("Connect", pairAction("screen-pair-connect", id))
-            pair.role == ScreenRole.SCREEN -> text("${pair.name} connects from its own settings: Second screen, ${shown.link.name}, Connect.")
+            pair.role == ScreenRole.SCREEN -> text("${pair.name} connects from its own settings: Desktop and screens, Second screen, ${shown.link.name}, Connect.")
             else -> null
         },
         HomeItem(

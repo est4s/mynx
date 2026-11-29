@@ -1118,7 +1118,10 @@ See `docs/ROADMAP.md` "How it works". The details:
   thread; `ServiceHost.changed` refreshes it while it shows, and in
   touch view the strip's `● N` opens it. **Settings, System info and
   Help are touch lists** (`HomeSettings.kt`; maintainer's decision,
-  2026-11-11): each setting by group, its choices, a theme list with
+  2026-11-11): each setting by group (`HOME_SETTING_GROUPS`: a
+  group's sections, groups inside others, System's settings at the
+  end of Home's System list; eight rows at the top, maintainer's
+  decision, 2026-11-29), its choices, a theme list with
   swatches, Undo, text typed in a page of `HomeView`'s own. A change
   is a `HomeAction.Config`, the `mynx` request run in the app
   (`TerminalService.configRequest()`), so undo records it and it
