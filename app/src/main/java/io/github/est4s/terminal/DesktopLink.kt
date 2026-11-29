@@ -14,6 +14,7 @@ import android.os.ParcelFileDescriptor
 import android.view.Surface
 import io.github.est4s.terminal.core.DesktopClipboard
 import io.github.est4s.terminal.core.DesktopSurface
+import io.github.est4s.terminal.core.DesktopSurfaceUse
 import io.github.est4s.terminal.core.X11Events
 import io.github.est4s.terminal.core.X11Input
 import io.github.est4s.terminal.core.X11ServerEvent
@@ -49,6 +50,12 @@ interface DesktopScreenLink {
     /** The view's surface is going: the server must stop drawing into it first. */
     fun surfaceGone()
 
+    /** The view must get a new SurfaceView ([newSurfaceView]) before the connected server can draw: core's DesktopSurfaceUse. */
+    val wantsNewSurface: Boolean get() = false
+
+    /** The view has a new SurfaceView: its old surface is no more. */
+    fun newSurfaceView() {}
+
     /** Android's clipboard as text (null: none, or not readable), read while the desktop shows. */
     fun androidClipboard(text: String?)
 }
@@ -77,6 +84,7 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
     private var height = 0
     private var framerate = 0
     private val screen = DesktopSurface()
+    private val use = DesktopSurfaceUse()
     private val clipboard = DesktopClipboard()
 
     override val connected: Boolean get() = events != null
@@ -137,9 +145,10 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
             events = FileOutputStream(pfd.fileDescriptor)
             read(binder, pfd)
             screen.reconnected()
+            use.connected()
             send(clipboard.connected())
             note("connected to the X server")
-            surface?.let { handOver(it, fresh = true) }
+            surface?.let { if (use.mayHandOver()) handOver(it, fresh = true) }
         } catch (e: Exception) {
             disconnect()
             note("connecting to the X server failed: ${e.stackTraceToString()}")
@@ -231,12 +240,22 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
         this.width = width
         this.height = height
         this.framerate = framerate
-        if (connected) handOver(surface, fresh)
+        if (!connected) return
+        if (use.mayHandOver()) handOver(surface, fresh) else listener?.invoke()
     }
 
     private fun handOver(s: Surface, fresh: Boolean) {
         windowChanged(s)
+        use.handedOver()
         send(screen.handover(width, height, framerate, fresh))
+    }
+
+    override val wantsNewSurface: Boolean get() = connected && !use.mayHandOver()
+
+    override fun newSurfaceView() {
+        surface = null
+        use.replaced()
+        note("a new surface for the new X server")
     }
 
     override fun surfaceGone() {
