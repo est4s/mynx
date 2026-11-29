@@ -83,7 +83,8 @@ is the Pixel 10 (Android 17), phone B the OnePlus Nord 2 (Android
 10. **Into `desktop-dev`, then `main`** (maintainer's decision,
    2026-11-29): entry 235; branch `screen-into-desktop` (from
    `screen-dev`, with `desktop-dev` merged in), PR into
-   `desktop-dev`. Waiting for its test on both phones (entry 235).
+   `desktop-dev` (PR #132). **Passed on both phones** (2026-11-29,
+   build 46254199386, B in `span` mode; entry 235).
 11. **Then (left for later):** B linking again by itself (after a drop,
    at the app's start); the bridge (`mynx.js`) on a sent app; chats (the
    chat hub shows one chat at a time: it needs a second one shown),
@@ -171,6 +172,15 @@ a PR into `desktop-dev`.
 ## Log
 
 ### 2026-11-29 (235): The extended screen into `desktop-dev`
+
+- **Passed on both phones** (Pixel 10 as A, Nord 2 as B, build
+  46254199386, by an agent on A and the maintainer): the script
+  18/18 on A with the picture right after; ⋮ → Restart desktop and
+  the X server killed with the desktop on B both showed the new
+  desktop on both phones, taps working, B's part given a fresh
+  surface; turning B and Align screens as before. Only `span` mode
+  was tried with the restarts, not `extend`. The X server's log
+  said "the the view's config": fixed in `x11/termux-x11.patch`.
 
 - **Maintainer's decision (2026-11-29):** `screen-dev` goes into
   `desktop-dev`, then `desktop-dev` into `main`, so both ship in one

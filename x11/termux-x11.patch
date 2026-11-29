@@ -560,7 +560,7 @@ index b53c230..709a85f 100644
 +        EGL_NONE
 +    };
 +    EGLConfig tries[3] = { cfg, nullptr, nullptr };
-+    const char* names[3] = { "the view's", "recordable", "recordable with alpha" };
++    const char* names[3] = { "view's", "recordable", "recordable with alpha" };
 +    EGLint found = 0;
 +    if (eglChooseConfig(egl_display, recordable, &tries[1], 1, &found) != EGL_TRUE || found < 1)
 +        tries[1] = nullptr;
