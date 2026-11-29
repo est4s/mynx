@@ -184,7 +184,8 @@ jobs:
           PRELOAD=build/libmynx-serial.so scripts/pack-tools.sh app/src/main/assets "$([ -f $notes ] && echo $notes)"
 
       - name: Build debug APK
-        run: ./gradlew --no-daemon assembleDebug
+        # TEMPORARY (entry 236): a release build too, for lint-vital. Remove before merging.
+        run: ./gradlew --no-daemon assembleDebug assembleRelease
 
       # The X server's (GPL) classes stay in its own jar, never in mynx's dex.
       - name: Check the X server is separate
