@@ -80,7 +80,11 @@ is the Pixel 10 (Android 17), phone B the OnePlus Nord 2 (Android
    protocol version 6; Pixel 10 as A, Nord 2 as B, 2026-11-28, build
    46082567112: "it works really well"). The agent's decisions stand
    (entry 233).
-10. **Then (left for later):** B linking again by itself (after a drop,
+10. **Into `desktop-dev`, then `main`** (maintainer's decision,
+   2026-11-29): entry 235; branch `screen-into-desktop` (from
+   `screen-dev`, with `desktop-dev` merged in), PR into
+   `desktop-dev`. Waiting for its test on both phones (entry 235).
+11. **Then (left for later):** B linking again by itself (after a drop,
    at the app's start); the bridge (`mynx.js`) on a sent app; chats (the
    chat hub shows one chat at a time: it needs a second one shown),
    Files and viewers sent to B; typing with B's own keyboard (into
@@ -108,10 +112,18 @@ a PR into `desktop-dev`.
 6. **The ⋮ menu: passed on the phone** (entry 231, PR #127; Pixel
    10, 2026-11-27, build 46010220070: "works well"). The agent's
    decisions stand (entry 231).
-7. **Then, what's left:** start the X server and session again if
-   either dies (now the notice offers Start); an external display
-   (Android's desktop windowing) later; a last pass over
-   `tools/docs/desktop.md`; then merge `desktop-dev` into `main`.
+7. **Starting again by itself: passed on the phone** (entry 234,
+   PR #131; Pixel 10, 2026-11-29, build 46222536247: the script
+   17/17, the picture right after every restart). The agent's
+   decisions stand unless the maintainer says otherwise (entry 234).
+8. **Then, what's left:** the extended screen comes in first
+   ("Next" 0a step 10); a last pass over `tools/docs/desktop.md`
+   (and `tools/docs/screen.md`'s desktop parts); then merge
+   `desktop-dev` into `main` (with the README, roadmap
+   and this log brought up to date, and a release build checked:
+   `assembleRelease` runs lint-vital, which debug builds skip). An
+   external display isn't wanted for now (maintainer's decision,
+   2026-11-28).
 
 ### 1. Development boards: what's left (the maintainer picks)
 
@@ -157,6 +169,102 @@ a PR into `desktop-dev`.
 ---
 
 ## Log
+
+### 2026-11-29 (235): The extended screen into `desktop-dev`
+
+- **Maintainer's decision (2026-11-29):** `screen-dev` goes into
+  `desktop-dev`, then `desktop-dev` into `main`, so both ship in one
+  release (every extended screen step passed on both phones; what's
+  left there is for later). Then both branches are retired
+  (`AGENTS.md` "Conventions", at the merge into `main`).
+- Branch `screen-into-desktop` from `screen-dev`, `desktop-dev` merged
+  in (PR #131's restarts and new surfaces), PR into `desktop-dev`.
+  Conflicts in `DesktopLink`, `DesktopView` (the surface handover
+  beside the other phone's part and the SurfaceView's placing) and
+  this log. The SurfaceView put in for a new server keeps where
+  `placeSurface()` put the old one.
+- **Built for the merge:** the other phone's surface had the same
+  flaw as ours: after a restart the new X server would be handed the
+  bridge's surface the old one drew into. The link now holds it back
+  (`secondUse`, core's `DesktopSurfaceUse` again) and `DesktopCaster`
+  starts the encoder again with a new bridge (`onSecondStale`). Not
+  tried on two phones yet.
+- **Phone test** (Pixel 10 as A, Nord 2 as B, both on this build,
+  paired, XFCE on A):
+  1. A alone: entry 234's test (the script, and icons selected
+     before each restart: none after it, taps at once).
+  2. The desktop on B (⋮ → Other phone → Desktop there), both modes:
+     it shows on B as before, the pointer crosses the seam.
+  3. With the desktop on B and on A: ⋮ → Restart desktop on A. Both
+     phones show the new desktop (icons selected before: none after),
+     taps work on both, no going home.
+  4. The same with `kill $(cat /tmp/.X0-lock)` in a tab on A, the
+     desktop open on A and shown on B.
+  5. Turning B, and Align screens: as before (entries 233, 232).
+
+### 2026-11-28 (234): Desktop mode: starting again by itself
+
+- **Passed on the Pixel 10** (build 46222536247, 2026-11-29, by an
+  agent in mynx dev with the script, 17/17, and the maintainer on
+  screen): ⋮ → Restart desktop and the X server killed both show the
+  new desktop at once, taps working. Giving up, Shut down and XFCE's
+  own Log Out passed on the first build and weren't repeated.
+- **Found while testing:** an agent in a touch view chat that's left
+  while idle is stopped with everything it started (`setsid nohup`
+  too); the tester ran its kills as a `mynx service`. Not looked
+  into.
+- Branch `desktop-restart` from `desktop-dev`. Numbered 234:
+  screen-dev has up to 233. Core tested here (`DesktopTest`,
+  `DesktopNoticeTest`), `mynx desktop status` in `tests/mynx`; the
+  app's side (`DesktopProcesses` reports each process's end) only
+  compiled in CI.
+- **Maintainer's request (2026-11-28):** start the X server and the
+  session again if either dies; no external display for now (the
+  roadmap says so).
+- **Branches cleaned up (maintainer's request):** the spike PRs
+  #108, #117 and #118 closed and their branches deleted (their
+  commits stay reachable from the PRs), and
+  `desktop-touch-clipboard-full` deleted: its commits are in
+  `desktop-dev`'s history (47fe251, before the roll-back).
+- **How it works:** once started, a server that ends by itself is
+  started again with a fresh session; a session that ends while the
+  server runs, alone. The sound server's `RestartPolicy`: 1 s,
+  doubling while each run is under 30 s; after 3 such restarts in a
+  row the 4th end is given up on (`gaveUp`, shown with Start and the
+  log). Status gets `restarting` and `gaveUp`.
+- **Decisions to confirm (maintainer's):** XFCE's Log Out counts as
+  the session ending, so it starts again (in mynx Shut down is the
+  way to stop); the limits above; opening the desktop after it was
+  given up on shows why instead of starting it (Start does). A
+  session whose proot lingers after XFCE ends (a daemon left) isn't
+  noticed as ended; its server dying still is.
+- **First phone test** (build 46143289850, by an agent in mynx dev
+  with `test-desktop-restart.sh`, and the maintainer on screen): the
+  restarts, giving up, the notices, Restart and Shut down all as
+  planned (17/17). **One bug:** after any restart with the desktop
+  open, the screen kept the old server's last frame while input went
+  to the new one, until leaving the app and coming back (Shut down
+  and opening again didn't clear it); ⋮ → Restart desktop had it
+  before this PR too. Fixed: each X server gets a new SurfaceView
+  (core's `DesktopSurfaceUse`, `docs/ARCHITECTURE.md`). The script's
+  `xfce4-session-logout --logout --fast` never returned (XFCE's own
+  menu works): it now times out and falls back to `pkill`.
+- **Phone test** (mynx dev, XFCE installed, desktop open). Check the
+  picture after each restart: select icons on the desktop first;
+  after the restart none are selected, and taps show at once.
+  1. In a tab: `kill $(cat /tmp/.X0-lock)`. The desktop shows "The
+     desktop stopped: starting it again…" with the log, then XFCE
+     again within a few seconds. `mynx desktop` says running.
+  2. In XFCE: Log Out. XFCE comes back by itself (a second or so;
+     the bar's status says "no xfce session" meanwhile).
+  3. `for i in 1 2 3 4; do kill $(cat /tmp/.X0-lock); sleep 12;
+     done`: three restarts, then "The desktop stopped: the X server
+     stopped 4 times in a row soon after starting, so it wasn't
+     started again" with Start and the log; `mynx desktop` says the
+     same. Back, then open the desktop again: the same notice, not
+     started. Start: XFCE.
+  4. ⋮ → Restart desktop, and ⋮ → Shut down: as before, nothing
+     restarts after Shut down (`mynx desktop` stays not running).
 
 ### 2026-11-28 (233): Extended screen: turning B
 

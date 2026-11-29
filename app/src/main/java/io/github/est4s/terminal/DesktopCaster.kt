@@ -90,6 +90,8 @@ class DesktopCaster(
     @Volatile private var encoder: ScreenEncoder? = null
     // What the X server draws into: the bridge's surface, which draws into the encoder's (EncoderBridge).
     @Volatile private var bridge: EncoderBridge? = null
+    // The running encoder's fps and kbit/s, to start it again with.
+    private var encoding: Pair<Int, Int>? = null
     private var gestures: DesktopGestures? = null
     private var touchMode = DesktopTouch.TOUCHPAD
     private var typed = false
@@ -119,6 +121,15 @@ class DesktopCaster(
 
     init {
         link.otherWatcher = { follow() }
+        // A restarted X server: the encoder starts again, with a new surface.
+        link.onSecondStale = {
+            val s = screen
+            val settings = encoding
+            if (s != null && settings != null) {
+                stopEncoder()
+                encode(s, true, settings.first, settings.second)
+            }
+        }
     }
 
     /** The desktop's stream on the other phone, while it's there. */
@@ -301,6 +312,7 @@ class DesktopCaster(
                 encoded(screen.id, flags, pts, data)
             }
             encoder = started
+            encoding = fps to kbps
             link.note("the other phone's encoder started: ${screen.width}x${screen.height}, $fps fps, $kbps kbit/s")
             // The X server's EGL context can't draw into an encoder's surface (EGL_BAD_MATCH): a bridge does.
             val through = try {
@@ -326,6 +338,7 @@ class DesktopCaster(
     private fun stopEncoder() {
         val e = encoder ?: return
         encoder = null
+        encoding = null
         handler.removeCallbacks(tally)
         link.note("the other phone's encoder stopped (it stopped watching, or the desktop went back)")
         // The X server lets go of the surface before this returns, then the bridge and the encoder can go.

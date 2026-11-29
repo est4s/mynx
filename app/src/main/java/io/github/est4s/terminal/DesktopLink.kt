@@ -21,6 +21,7 @@ import io.github.est4s.terminal.core.PixelRect
 import io.github.est4s.terminal.core.ScreenAlignment
 import io.github.est4s.terminal.core.ScreenDesktopMode
 import io.github.est4s.terminal.core.ScreenSide
+import io.github.est4s.terminal.core.DesktopSurfaceUse
 import io.github.est4s.terminal.core.X11Events
 import io.github.est4s.terminal.core.X11Input
 import io.github.est4s.terminal.core.X11ServerEvent
@@ -57,6 +58,12 @@ interface DesktopScreenLink {
 
     /** The view's surface is going: the server must stop drawing into it first. */
     fun surfaceGone()
+
+    /** The view must get a new SurfaceView ([newSurfaceView]) before the connected server can draw: core's DesktopSurfaceUse. */
+    val wantsNewSurface: Boolean get() = false
+
+    /** The view has a new SurfaceView: its old surface is no more. */
+    fun newSurfaceView() {}
 
     /** Android's clipboard as text (null: none, or not readable), read while the desktop shows. */
     fun androidClipboard(text: String?)
@@ -101,6 +108,7 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
     private var height = 0
     private var framerate = 0
     private val screen = DesktopSurface()
+    private val use = DesktopSurfaceUse()
     private val clipboard = DesktopClipboard()
     // The other phone's surface (an encoder's input), while the desktop is sent there.
     private var second: Surface? = null
@@ -117,6 +125,10 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
 
     /** Called when a connection to the X server ends (it stopped). */
     var onGone: (() -> Unit)? = null
+
+    /** A new X server can't draw into the other phone's surface an earlier one drew into: [DesktopCaster] makes a new one. */
+    var onSecondStale: (() -> Unit)? = null
+    private val secondUse = DesktopSurfaceUse()
 
     override val hostMonitor: PixelRect? get() = if (hostKnown) screens.hostRect else null
 
@@ -218,12 +230,22 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
             events = FileOutputStream(pfd.fileDescriptor)
             read(binder, pfd)
             screen.reconnected()
+            use.connected()
             send(clipboard.connected())
             note("connected to the X server")
-            surface?.let { handOver(it, fresh = true) }
+            surface?.let { if (use.mayHandOver()) handOver(it, fresh = true) }
             // A server from before (or restarted) knows nothing of the other phone's part, or still has it.
             if (hostKnown) sendLayout()
-            second?.let { windowChanged(it, X11_SECOND_WINDOW_CHANGED) }
+            secondUse.connected()
+            second?.let {
+                if (secondUse.mayHandOver()) {
+                    windowChanged(it, X11_SECOND_WINDOW_CHANGED)
+                    secondUse.handedOver()
+                } else {
+                    note("the other phone's surface was the old X server's: a new one")
+                    onSecondStale?.invoke()
+                }
+            }
         } catch (e: Exception) {
             disconnect()
             note("connecting to the X server failed: ${e.stackTraceToString()}")
@@ -323,11 +345,13 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
         this.height = height
         this.framerate = framerate
         // The layout follows the view's area (view()), which the surface's size comes from.
-        if (connected) handOver(surface, fresh)
+        if (!connected) return
+        if (use.mayHandOver()) handOver(surface, fresh) else listener?.invoke()
     }
 
     private fun handOver(s: Surface, fresh: Boolean) {
         windowChanged(s)
+        use.handedOver()
         send(screen.handover(width, height, framerate, fresh))
     }
 
@@ -362,9 +386,20 @@ class DesktopLink(private val context: Context, private val main: Handler) : Des
     fun secondSurface(surface: Surface?) {
         if (surface === second) return
         second = surface
+        // Each surface given here is a new one (a new bridge or encoder).
+        secondUse.replaced()
         if (!connected) return note("the other phone's surface waits for the X server")
         windowChanged(surface, X11_SECOND_WINDOW_CHANGED)
+        if (surface != null) secondUse.handedOver()
         note(if (surface != null) "the other phone's surface handed to the X server" else "the other phone's surface taken from the X server")
+    }
+
+    override val wantsNewSurface: Boolean get() = connected && !use.mayHandOver()
+
+    override fun newSurfaceView() {
+        surface = null
+        use.replaced()
+        note("a new surface for the new X server")
     }
 
     override fun surfaceGone() {

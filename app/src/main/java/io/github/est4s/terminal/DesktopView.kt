@@ -191,7 +191,8 @@ class DesktopView(
         addView(menuButton)
     }
 
-    private val surfaceView = SurfaceView(context)
+    // Replaced for each new X server that would draw into it after another (core's DesktopSurfaceUse).
+    private var surfaceView = makeSurfaceView()
     private val pointer = PointerArrow(context)
     // Aligning with the other phone: the ruler along the seam, over the picture (it pans with it).
     private val ruler = AlignRulerView(context).apply { visibility = GONE }
@@ -328,24 +329,6 @@ class DesktopView(
         addView(topBar, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(frame, LayoutParams(MATCH_PARENT, 0, 1f))
         addView(keyBar, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) {
-                fresh = true
-            }
-
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                val g = DesktopGeometry(width, height, scale)
-                geometry = g
-                host.link?.surface(holder.surface, g.width, g.height, framerate(), fresh)
-                followMonitor(g)
-                fresh = false
-                pointerMoved()
-            }
-
-            override fun surfaceDestroyed(holder: SurfaceHolder) {
-                host.link?.surfaceGone()
-            }
-        })
         layer.setOnTouchListener { _, e -> touch(e) }
         layer.setOnGenericMotionListener { _, e -> e.isFromSource(android.view.InputDevice.SOURCE_MOUSE) && mouse(e) }
     }
@@ -423,8 +406,41 @@ class DesktopView(
         clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
     }.getOrNull()
 
+    // Callbacks from a SurfaceView that was replaced are dropped: the link forgot its surface.
+    private fun makeSurfaceView(): SurfaceView = SurfaceView(context).also { view ->
+        view.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                if (view === surfaceView) fresh = true
+            }
+
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                if (view !== surfaceView) return
+                val g = DesktopGeometry(width, height, scale)
+                geometry = g
+                host.link?.surface(holder.surface, g.width, g.height, framerate(), fresh)
+                followMonitor(g)
+                fresh = false
+                pointerMoved()
+            }
+
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                if (view === surfaceView) host.link?.surfaceGone()
+            }
+        })
+    }
+
+    private fun replaceSurfaceView() {
+        val old = surfaceView
+        surfaceView = makeSurfaceView()
+        host.link?.newSurfaceView()
+        layer.removeView(old)
+        // Where placeSurface() put the old one.
+        layer.addView(surfaceView, 0, old.layoutParams)
+    }
+
     /** Shows what's going on: the screen, or a notice saying why there's none. */
     fun refresh() {
+        if (host.link?.wantsNewSurface == true) replaceSurfaceView()
         val connected = host.link?.connected == true
         // A new connection's server has nothing of Android's clipboard yet.
         if (connected && !wasConnected && visibility == VISIBLE && hasWindowFocus()) sendClipboard()
