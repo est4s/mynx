@@ -61,13 +61,6 @@ sent to B, typing with B's own keyboard; desktop mode with B in
 
 ### 2. Touch mode: what's left
 
-- **Settings regrouped (entry 237, branch `touch-settings-groups`):**
-  check on the phone that Settings shows 8 rows; Desktop and screens
-  opens Second screen (pairing still works from there); Phone and
-  devices ends with its "Devices and files" section; System ends with
-  Undo and its settings. And the desktop's ⋮ menu with a phone
-  linked: Other phone first, then This phone (Touch, Log, Restart,
-  Shut down last). Then merge.
 - Other agents in Chat (Codex's `app-server`, Gemini's ACP), which
   need accounts to test; the
   Model page lists fallback models until a session reports its own.
@@ -118,7 +111,8 @@ Then the desktop's ⋮ menu (maintainer's request): with a phone linked,
 its Other phone rows used to come after Shut down. Now they come first,
 and the desktop's own rows go under a "This phone" heading, so Restart
 and Shut down stay at the bottom; the keyboard starts on Screen sits.
-Unlinked, the menu is as before (one group, no heading).
+Unlinked, the menu is as before (one group, no heading). Both passed
+on the phone (the maintainer, 2026-11-29); merged as PR #134.
 
 ### 2026-11-29 (236): Desktop mode and the extended screen into `main`
 
