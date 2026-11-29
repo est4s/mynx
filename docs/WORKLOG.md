@@ -123,8 +123,8 @@ sent to B, typing with B's own keyboard; desktop mode with B in
   CI picture of touch view's lists Home (`home-main`) isn't a screen
   the app shows first, so it's not used; the guide said `touch`
   "opens on Home, the launcher menu's items": it opens on the chat
-  Home, the lists are in ☰ (fixed). The extended screen's picture
-  comes later.
+  Home, the lists are in ☰ (fixed). The extended screen's picture:
+  the Nord 2's half of the desktop (`span`) beside the Pixel 10's.
 
 ### 2026-11-29 (235): The extended screen into `desktop-dev`
 
