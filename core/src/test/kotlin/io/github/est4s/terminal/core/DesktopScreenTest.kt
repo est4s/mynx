@@ -229,3 +229,41 @@ class DesktopLogsTest {
         assertEquals("\n\n$X11_LOG:\nlast\n", desktopLogs(rootfs, "", tail = 8))
     }
 }
+
+class DesktopSurfaceUseTest {
+    private val use = DesktopSurfaceUse()
+
+    @Test
+    fun `a new surface goes to the server that's connected`() {
+        use.connected()
+        assertTrue(use.mayHandOver())
+        use.handedOver()
+        assertTrue(use.mayHandOver())
+    }
+
+    @Test
+    fun `a surface an earlier server drew into is replaced before a new server gets one`() {
+        use.connected()
+        use.handedOver()
+        use.connected()
+
+        assertFalse(use.mayHandOver())
+        use.replaced()
+        assertTrue(use.mayHandOver())
+    }
+
+    @Test
+    fun `a surface nobody drew into yet serves the next server`() {
+        use.connected()
+        use.connected()
+        assertTrue(use.mayHandOver())
+    }
+
+    @Test
+    fun `the same server gets the same view's surface again, as after leaving the app`() {
+        use.connected()
+        use.handedOver()
+        use.handedOver()
+        assertTrue(use.mayHandOver())
+    }
+}

@@ -78,6 +78,37 @@ class DesktopSurface {
     }
 }
 
+/**
+ * Which X server the view's surface (its SurfaceView) drew for: each
+ * serves one server at most. Handed to a server that started after
+ * another drew into it, it showed the old server's last frame for good
+ * (input reached the new one) until Android made a new surface, which
+ * hiding and showing the view didn't do: so the view gets a new
+ * SurfaceView first. Main thread.
+ */
+class DesktopSurfaceUse {
+    private var connection = 0
+    private var usedBy: Int? = null
+
+    /** A new connection to an X server. */
+    fun connected() {
+        connection++
+    }
+
+    /** Whether the view's surface may go to the connected server; false: replace the SurfaceView first. */
+    fun mayHandOver(): Boolean = usedBy == null || usedBy == connection
+
+    /** The view's surface went to the connected server. */
+    fun handedOver() {
+        usedBy = connection
+    }
+
+    /** The view has a new SurfaceView, which nobody drew into. */
+    fun replaced() {
+        usedBy = null
+    }
+}
+
 /** What the desktop's view shows instead of its screen: [canStart] offers Start, [showLog] the logs under it, [canInstall] Install (a tab with `mynx desktop install`). */
 data class DesktopNotice(val text: String, val canStart: Boolean, val showLog: Boolean, val canInstall: Boolean = false)
 

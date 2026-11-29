@@ -647,7 +647,15 @@ See `docs/ROADMAP.md` "How it works". The details:
   only the frame rate changed makes the server build a new root
   buffer (`lorieConfigureNotify` → `RRScreenSizeSet`), so
   `DesktopSurface.handover()` sends rate+1 then the rate for a new
-  surface of the same size. **The soft keyboard pans:**
+  surface of the same size. **Each surface serves one server**
+  (core's `DesktopSurfaceUse`): a server started after another drew
+  into the view's SurfaceView (a restart, by hand or by itself) kept
+  showing the old server's last frame, while input reached the new
+  one, until Android made a new surface (leaving the app and coming
+  back; hiding and showing the view wasn't enough). So the link
+  doesn't hand that surface over (`wantsNewSurface`), and the view's
+  `refresh()` puts in a new SurfaceView (`replaceSurfaceView()`).
+  **The soft keyboard pans:**
   `ScreenFrame` keeps the screen's layer at its height without the
   keyboard (`isVisible(ime())`, API 30+) and moves it up
   (`keyboardPan()`) to keep the pointer in sight, so the X screen

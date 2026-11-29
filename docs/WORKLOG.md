@@ -129,7 +129,20 @@ a PR into `desktop-dev`.
   given up on shows why instead of starting it (Start does). A
   session whose proot lingers after XFCE ends (a daemon left) isn't
   noticed as ended; its server dying still is.
-- **Phone test** (mynx dev, XFCE installed, desktop open):
+- **First phone test** (build 46143289850, by an agent in mynx dev
+  with `test-desktop-restart.sh`, and the maintainer on screen): the
+  restarts, giving up, the notices, Restart and Shut down all as
+  planned (17/17). **One bug:** after any restart with the desktop
+  open, the screen kept the old server's last frame while input went
+  to the new one, until leaving the app and coming back (Shut down
+  and opening again didn't clear it); ⋮ → Restart desktop had it
+  before this PR too. Fixed: each X server gets a new SurfaceView
+  (core's `DesktopSurfaceUse`, `docs/ARCHITECTURE.md`). The script's
+  `xfce4-session-logout --logout --fast` never returned (XFCE's own
+  menu works): it now times out and falls back to `pkill`.
+- **Phone test** (mynx dev, XFCE installed, desktop open). Check the
+  picture after each restart: select icons on the desktop first;
+  after the restart none are selected, and taps show at once.
   1. In a tab: `kill $(cat /tmp/.X0-lock)`. The desktop shows "The
      desktop stopped: starting it again…" with the log, then XFCE
      again within a few seconds. `mynx desktop` says running.
